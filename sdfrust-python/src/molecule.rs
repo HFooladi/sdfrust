@@ -10,7 +10,7 @@ use crate::atom::PyAtom;
 use crate::bond::{PyBond, PyBondOrder};
 
 /// SDF format version.
-#[pyclass(name = "SdfFormat")]
+#[pyclass(name = "SdfFormat", from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PySdfFormat {
     pub(crate) inner: SdfFormat,
@@ -78,7 +78,7 @@ impl PySdfFormat {
 ///
 /// The Molecule class is the main container for chemical structure data.
 /// It holds atoms, bonds, and key-value properties parsed from SDF or MOL2 files.
-#[pyclass(name = "Molecule")]
+#[pyclass(name = "Molecule", from_py_object)]
 #[derive(Clone)]
 pub struct PyMolecule {
     pub(crate) inner: Molecule,
@@ -951,7 +951,7 @@ impl PyMolecule {
     ///
     /// Returns:
     ///     Dictionary of graph features matching PyTorch Geometric format.
-    pub fn ogb_graph_features(&self, py: Python<'_>) -> PyResult<PyObject> {
+    pub fn ogb_graph_features(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
         let graph = sdfrust::featurize::ogb::ogb_graph_features(&self.inner);
         let dict = pyo3::types::PyDict::new(py);
         dict.set_item("atom_features", &graph.atom_features.features)?;
@@ -1107,7 +1107,7 @@ impl PyMolecule {
     ///
     /// Returns:
     ///     Dictionary with edge index and distances.
-    pub fn neighbor_list(&self, cutoff: f64, py: Python<'_>) -> PyResult<PyObject> {
+    pub fn neighbor_list(&self, cutoff: f64, py: Python<'_>) -> PyResult<Py<PyAny>> {
         let nl = sdfrust::geometry::neighbor_list(&self.inner, cutoff);
         let dict = pyo3::types::PyDict::new(py);
         dict.set_item("edge_src", &nl.edge_src)?;
@@ -1155,7 +1155,7 @@ impl PyMolecule {
     ///
     /// Returns:
     ///     Dictionary with triplet indices and angle values.
-    pub fn all_bond_angles(&self, py: Python<'_>) -> PyResult<PyObject> {
+    pub fn all_bond_angles(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
         let result = sdfrust::geometry::all_bond_angles(&self.inner);
         let dict = pyo3::types::PyDict::new(py);
         let triplets: Vec<Vec<usize>> = result.triplets.iter().map(|t| t.to_vec()).collect();
@@ -1173,7 +1173,7 @@ impl PyMolecule {
     ///
     /// Returns:
     ///     Dictionary with quadruplet indices and angle values.
-    pub fn all_dihedral_angles(&self, py: Python<'_>) -> PyResult<PyObject> {
+    pub fn all_dihedral_angles(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
         let result = sdfrust::geometry::all_dihedral_angles(&self.inner);
         let dict = pyo3::types::PyDict::new(py);
         let quads: Vec<Vec<usize>> = result.quadruplets.iter().map(|q| q.to_vec()).collect();

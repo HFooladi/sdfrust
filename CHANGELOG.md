@@ -9,13 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.7.1] - 2026-12-03
 
-Metadata-only release to archive sdfrust on Zenodo and mint a citable DOI.
-No code changes.
+Release to archive sdfrust on Zenodo and mint a citable DOI, and to update
+the supported Python versions. The Rust library API is unchanged.
 
 ### Added
 
 - `.zenodo.json` and `CITATION.cff`: citation metadata for Zenodo's GitHub
   integration and GitHub's "Cite this repository" button.
+- Python 3.14 support; wheels are built for CPython 3.10–3.14.
+
+### Changed
+
+- Python bindings upgraded from PyO3 0.23 to 0.30 (and `numpy` 0.23 to 0.30).
+
+### Removed
+
+- Python 3.9 support (end-of-life since October 2025). `requires-python` is
+  now `>=3.10`; Python 3.9 users keep getting sdfrust 0.7.0 from pip.
 
 ## [0.7.0] - 2026-10-14
 

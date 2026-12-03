@@ -58,7 +58,7 @@ sdfrust = { version = "0.6", features = ["geometry", "gzip"] }
 
 ### Python
 
-**Prerequisites:** Python >= 3.9, Rust toolchain (for building from source)
+**Prerequisites:** Python >= 3.10, Rust toolchain (for building from source)
 
 ```bash
 # Development install (from source)
