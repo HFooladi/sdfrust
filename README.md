@@ -4,6 +4,7 @@
 [![docs.rs](https://docs.rs/sdfrust/badge.svg)](https://docs.rs/sdfrust)
 [![CI](https://github.com/hfooladi/sdfrust/actions/workflows/rust.yml/badge.svg)](https://github.com/hfooladi/sdfrust/actions/workflows/rust.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+<!-- [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.XXXXXXX.svg)](https://doi.org/10.5281/zenodo.XXXXXXX) -->
 
 A fast, pure-Rust parser for SDF (Structure Data File), MOL2, and XYZ chemical structure files, with Python bindings.
 
@@ -32,7 +33,7 @@ Add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-sdfrust = "0.6"
+sdfrust = "0.7"
 ```
 
 Or via the command line:
@@ -57,7 +58,7 @@ sdfrust = { version = "0.6", features = ["geometry", "gzip"] }
 
 ### Python
 
-**Prerequisites:** Python >= 3.9, Rust toolchain (for building from source)
+**Prerequisites:** Python >= 3.10, Rust toolchain (for building from source)
 
 ```bash
 # Development install (from source)
@@ -440,14 +441,15 @@ mol.dihedral_angle(i, j, k, l)      # Dihedral in radians
 
 ## Citation
 
-If you use sdfrust in your research, please cite:
+If you use sdfrust in your research, please cite it using the metadata in our [CITATION.cff](CITATION.cff) file:
 
 ```bibtex
-@software{fooladi2025sdfrust,
+@software{sdfrust,
   author = {Fooladi, Hosein},
-  title = {sdfrust: A fast, pure-Rust parser for SDF, MOL2, and XYZ chemical structure files},
-  year = {2025},
-  url = {https://github.com/hfooladi/sdfrust},
+  title = {sdfrust: A Fast, Pure-Rust Library for SDF, MOL2, and XYZ Chemical Structure Files},
+  year = {2026},
+  url = {https://github.com/HFooladi/sdfrust},
+  version = {0.7.1},
   license = {MIT}
 }
 ```

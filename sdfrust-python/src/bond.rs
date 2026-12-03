@@ -16,7 +16,7 @@ use sdfrust::{Bond, BondOrder, BondStereo};
 /// - ANY (8): Any bond type
 /// - COORDINATION (9): Dative/coordinate bond (V3000 only)
 /// - HYDROGEN (10): Hydrogen bond (V3000 only)
-#[pyclass(name = "BondOrder")]
+#[pyclass(name = "BondOrder", from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PyBondOrder {
     pub(crate) inner: BondOrder,
@@ -221,7 +221,7 @@ impl PyBondOrder {
 /// - UP (1): Up (wedge)
 /// - EITHER (4): Either (wiggly)
 /// - DOWN (6): Down (dashed)
-#[pyclass(name = "BondStereo")]
+#[pyclass(name = "BondStereo", from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PyBondStereo {
     pub(crate) inner: BondStereo,
@@ -329,7 +329,7 @@ impl PyBondStereo {
 }
 
 /// A bond between two atoms in a molecule.
-#[pyclass(name = "Bond")]
+#[pyclass(name = "Bond", from_py_object)]
 #[derive(Clone)]
 pub struct PyBond {
     pub(crate) inner: Bond,

@@ -7,7 +7,7 @@ use sdfrust::Atom;
 ///
 /// Atoms have 3D coordinates, an element symbol, and optional properties
 /// like formal charge and mass difference.
-#[pyclass(name = "Atom")]
+#[pyclass(name = "Atom", from_py_object)]
 #[derive(Clone)]
 pub struct PyAtom {
     pub(crate) inner: Atom,

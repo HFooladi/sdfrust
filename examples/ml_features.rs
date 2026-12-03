@@ -216,8 +216,8 @@ fn main() {
     // --- 8. Graph Adjacency ---
     println!("--- Graph Adjacency ---\n");
     let adj = AdjacencyList::from_molecule(&ethanol);
-    for i in 0..3 {
-        let elem = &ethanol.atoms[i].element;
+    for (i, atom) in ethanol.atoms.iter().enumerate().take(3) {
+        let elem = &atom.element;
         let neighbors = adj.neighbor_atoms(i);
         println!(
             "  Atom {} ({}): degree={}, heavy_degree={}, neighbors={:?}",

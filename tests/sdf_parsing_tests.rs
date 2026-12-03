@@ -107,8 +107,8 @@ fn test_methane_atoms() {
     assert_eq!(carbon.z, 0.0);
 
     // Hydrogens
-    for i in 1..5 {
-        assert_eq!(mol.atoms[i].element, "H");
+    for atom in &mol.atoms[1..5] {
+        assert_eq!(atom.element, "H");
     }
 }
 

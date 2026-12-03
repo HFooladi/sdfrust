@@ -1,0 +1,55 @@
+{
+  "title": "sdfrust: A Fast, Pure-Rust Library for SDF, MOL2, and XYZ Chemical Structure Files",
+  "description": "<p>sdfrust is a fast, pure-Rust library for reading and writing SDF (V2000/V3000), MOL2 and XYZ chemical structure files, with first-class Python bindings. Beyond parsing, it provides chemical perception and machine-learning featurization validated against established cheminformatics toolkits.</p><p>Key features:</p><ul><li>Read/write support for SDF V2000/V3000 and MOL2; XYZ reading; transparent gzip decompression; streaming iteration over large files</li><li>Chemical perception: SSSR rings, aromaticity, hybridization, conjugation, tetrahedral and E/Z stereo, Gasteiger partial charges</li><li>ML-ready featurization: OGB-compatible GNN atom/bond features, ECFP/Morgan fingerprints bit-identical to RDKit, 3D neighbor lists and angles for geometric GNNs</li><li>Differentially validated against RDKit, OpenBabel and the ogb package (~100% agreement on 4,553 benchmark molecules)</li><li>100% parse success on the PDBbind 2024 ligand set (27,670 files); ~220,000 molecules/sec</li><li>Python bindings with NumPy integration, available on PyPI</li></ul>",
+  "creators": [
+    {
+      "name": "Fooladi, Hosein",
+      "orcid": "0000-0002-3124-2761",
+      "affiliation": "Department of Pharmaceutical Sciences, Division of Pharmaceutical Chemistry, Faculty of Life Sciences, University of Vienna, Josef-Holaubek-Platz 2, 1090 Vienna, Austria"
+    }
+  ],
+  "keywords": [
+    "cheminformatics",
+    "SDF",
+    "MOL2",
+    "XYZ",
+    "molecular structure",
+    "chemical file formats",
+    "molecular featurization",
+    "machine learning",
+    "graph neural networks",
+    "fingerprints",
+    "Rust",
+    "Python"
+  ],
+  "license": "MIT",
+  "upload_type": "software",
+  "access_right": "open",
+  "programming_language": ["Rust", "Python"],
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/HFooladi/sdfrust",
+      "relation": "isSupplementTo",
+      "resource_type": "software",
+      "scheme": "url"
+    },
+    {
+      "identifier": "https://crates.io/crates/sdfrust",
+      "relation": "isIdenticalTo",
+      "resource_type": "software",
+      "scheme": "url"
+    },
+    {
+      "identifier": "https://pypi.org/project/sdfrust/",
+      "relation": "isIdenticalTo",
+      "resource_type": "software",
+      "scheme": "url"
+    },
+    {
+      "identifier": "https://docs.rs/sdfrust",
+      "relation": "isDocumentedBy",
+      "resource_type": "publication-other",
+      "scheme": "url"
+    }
+  ]
+}

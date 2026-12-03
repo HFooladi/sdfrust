@@ -157,7 +157,7 @@ Based on implementation characteristics:
 ### Requirements
 
 - Rust 1.85+ with `cargo bench`
-- Python 3.9+ with RDKit and psutil
+- Python 3.10+ with RDKit and psutil
 - `uv` package manager (optional, for Python environment)
 
 ### Steps

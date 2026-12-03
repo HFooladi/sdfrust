@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13"]
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
     steps:
       - uses: actions/checkout@v4
       - name: Set up Python
@@ -56,19 +56,19 @@ jobs:
         include:
           - os: ubuntu-latest
             target: x86_64
-            interpreters: -i 3.9 3.10 3.11 3.12 3.13
+            interpreters: -i 3.10 3.11 3.12 3.13 3.14
           - os: ubuntu-latest
             target: aarch64
-            interpreters: -i 3.9 3.10 3.11 3.12 3.13
+            interpreters: -i 3.10 3.11 3.12 3.13 3.14
           - os: macos-latest
             target: x86_64
-            interpreters: -i 3.9 3.10 3.11 3.12 3.13
+            interpreters: -i 3.10 3.11 3.12 3.13 3.14
           - os: macos-latest
             target: aarch64
-            interpreters: -i 3.9 3.10 3.11 3.12 3.13
+            interpreters: -i 3.10 3.11 3.12 3.13 3.14
           - os: windows-latest
             target: x86_64
-            interpreters: -i 3.9 3.10 3.11 3.12 3.13
+            interpreters: -i 3.10 3.11 3.12 3.13 3.14
     steps:
       - uses: actions/checkout@v4
       - name: Set up Python
@@ -76,11 +76,11 @@ jobs:
         with:
           # macOS/Windows builds need every target interpreter installed
           python-version: |
-            3.9
             3.10
             3.11
             3.12
             3.13
+            3.14
       - name: Build wheels
         uses: PyO3/maturin-action@v1
         with:
