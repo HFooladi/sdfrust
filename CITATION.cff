@@ -1,0 +1,35 @@
+cff-version: 1.2.0
+title: "sdfrust: A Fast, Pure-Rust Library for SDF, MOL2, and XYZ Chemical Structure Files"
+message: "If you use this software, please cite it as below."
+type: software
+authors:
+  - given-names: Hosein
+    family-names: Fooladi
+    email: fooladi.hosein@gmail.com
+    orcid: "https://orcid.org/0000-0002-3124-2761"
+    affiliation: "Department of Pharmaceutical Sciences, Division of Pharmaceutical Chemistry, Faculty of Life Sciences, University of Vienna, Josef-Holaubek-Platz 2, 1090 Vienna, Austria"
+repository-code: "https://github.com/HFooladi/sdfrust"
+url: "https://docs.rs/sdfrust"
+abstract: >-
+  sdfrust is a fast, pure-Rust library for reading and writing
+  SDF (V2000/V3000), MOL2 and XYZ chemical structure files, with
+  Python bindings. It provides chemical perception (rings,
+  aromaticity, hybridization, conjugation, stereochemistry,
+  Gasteiger charges) and machine-learning featurization
+  (OGB-compatible GNN features, ECFP fingerprints bit-identical
+  to RDKit Morgan, 3D neighbor lists), differentially validated
+  against RDKit, OpenBabel and the ogb package.
+keywords:
+  - cheminformatics
+  - sdf
+  - mol2
+  - xyz
+  - molecular-structure
+  - chemical-file-formats
+  - molecular-featurization
+  - machine-learning
+  - rust
+  - python
+license: MIT
+version: 0.7.1
+date-released: "2026-12-03"

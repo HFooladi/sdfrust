@@ -4,7 +4,7 @@ resolver = "2"
 
 [package]
 name = "sdfrust"
-version = "0.7.0"
+version = "0.7.1"
 edition = "2024"
 rust-version = "1.85"
 authors = ["Hosein Fooladi <fooladi.hosein@gmail.com>"]
@@ -28,6 +28,8 @@ exclude = [
     "BENCHMARK_RESULTS.md",
     "CONTRIBUTORS.md",
     "CLAUDE.md",
+    ".zenodo.json",
+    "CITATION.cff",
 ]
 
 [dependencies]

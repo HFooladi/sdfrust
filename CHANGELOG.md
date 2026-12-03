@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-03
+
+Metadata-only release to archive sdfrust on Zenodo and mint a citable DOI.
+No code changes.
+
+### Added
+
+- `.zenodo.json` and `CITATION.cff`: citation metadata for Zenodo's GitHub
+  integration and GitHub's "Cite this repository" button.
+
 ## [0.7.0] - 2026-10-14
 
 Correctness release. sdfrust was audited and every feature that has an
@@ -231,7 +241,8 @@ files still parse.
 - Molecule methods: `formula()`, `centroid()`, `translate()`, `neighbors()`, `element_counts()`
 - Memory-efficient streaming iterator for large multi-molecule files
 
-[Unreleased]: https://github.com/HFooladi/sdfrust/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/HFooladi/sdfrust/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/HFooladi/sdfrust/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/HFooladi/sdfrust/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/HFooladi/sdfrust/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/HFooladi/sdfrust/compare/v0.4.0...v0.5.0
