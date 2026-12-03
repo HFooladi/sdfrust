@@ -23,6 +23,7 @@ exclude = [
     "benches/data/",
     "benches/comparison/",
     ".github/",
+    "assets/",
     "sdfrust-python/",
     "ROADMAP.md",
     "BENCHMARK_RESULTS.md",
