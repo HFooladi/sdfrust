@@ -32,4 +32,12 @@ keywords:
   - python
 license: MIT
 version: 0.7.1
+doi: "10.5281/zenodo.24782368"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.24782368"
+    description: "Concept DOI (all versions; resolves to the latest release)"
+  - type: doi
+    value: "10.5281/zenodo.24782369"
+    description: "Version DOI for sdfrust v0.7.1"
 date-released: "2026-12-03"

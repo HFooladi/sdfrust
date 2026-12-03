@@ -4,7 +4,7 @@
 [![docs.rs](https://docs.rs/sdfrust/badge.svg)](https://docs.rs/sdfrust)
 [![CI](https://github.com/hfooladi/sdfrust/actions/workflows/rust.yml/badge.svg)](https://github.com/hfooladi/sdfrust/actions/workflows/rust.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-<!-- [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.XXXXXXX.svg)](https://doi.org/10.5281/zenodo.XXXXXXX) -->
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24782368.svg)](https://doi.org/10.5281/zenodo.24782368)
 
 A fast, pure-Rust parser for SDF (Structure Data File), MOL2, and XYZ chemical structure files, with Python bindings.
 
@@ -448,11 +448,17 @@ If you use sdfrust in your research, please cite it using the metadata in our [C
   author = {Fooladi, Hosein},
   title = {sdfrust: A Fast, Pure-Rust Library for SDF, MOL2, and XYZ Chemical Structure Files},
   year = {2026},
-  url = {https://github.com/HFooladi/sdfrust},
-  version = {0.7.1},
-  license = {MIT}
+  publisher = {Zenodo},
+  doi = {10.5281/zenodo.24782368},
+  url = {https://doi.org/10.5281/zenodo.24782368}
 }
 ```
+
+Or in text format:
+
+> Fooladi, H. (2026). sdfrust: A Fast, Pure-Rust Library for SDF, MOL2, and XYZ Chemical Structure Files. Zenodo. https://doi.org/10.5281/zenodo.24782368
+
+This DOI always resolves to the latest release. To cite a specific version, use the version DOI listed on the [Zenodo record](https://doi.org/10.5281/zenodo.24782368).
 
 ## License
 
