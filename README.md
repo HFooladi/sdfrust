@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="https://raw.githubusercontent.com/HFooladi/sdfrust/main/assets/sdfrust_banner.png" alt="sdfrust: small-molecule files and chemical perception (SDF, MOL2, XYZ), in Rust and Python" width="100%">
+</p>
+
 # sdfrust
 
 [![Crates.io](https://img.shields.io/crates/v/sdfrust.svg)](https://crates.io/crates/sdfrust)
