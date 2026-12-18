@@ -37,7 +37,7 @@ Add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-sdfrust = "0.7"
+sdfrust = "0.8"
 ```
 
 Or via the command line:
@@ -57,7 +57,7 @@ Enable features in `Cargo.toml`:
 
 ```toml
 [dependencies]
-sdfrust = { version = "0.6", features = ["geometry", "gzip"] }
+sdfrust = { version = "0.8", features = ["geometry", "gzip"] }
 ```
 
 ### Python

@@ -863,6 +863,8 @@ Following pdbrust conventions:
 | 0.4.0   | 9      | Python bindings ✅ |
 | 0.5.0   | 9.7-9.8 | XYZ parser, gzip support ✅ |
 | 0.6.0   | 9.9, 11.0-11.11 | Bond inference, ML features, CIP chirality — all 9/9 OGB features match RDKit ✅ |
+| 0.7.0   | 11 | OGB encoder conventions, RDKit parity for perception, isotopes ✅ |
+| 0.8.0   | — | Verification: parity gate, property tests, fuzzing, golden file, measured speed ✅ |
 | 1.0.0   | 10-11.12 | Stable API, batch pipeline |
 
 ---
