@@ -113,6 +113,27 @@ fn is_conjugation_candidate(mol: &Molecule, env: &AtomEnvironment, idx: usize) -
     let Some(data) = get_element(&mol.atoms[idx].element) else {
         return false;
     };
+    // A neutral atom above its lowest valence is hypervalent and cannot
+    // conjugate (sulfone S, phosphate P). Aromatic bond orders
+    // are summed as 1.5 and truncated, as RDKit's valence model does.
+    let atom = &mol.atoms[idx];
+    if atom.formal_charge == 0 {
+        if let Some(&lowest) = data.valences.first() {
+            let explicit: f64 = env
+                .adj
+                .neighbors(idx)
+                .iter()
+                .map(|&(_, b)| mol.bonds[b].order.order())
+                .sum();
+            let valence = (explicit + 0.1).floor() as i32 + env.implicit_h[idx] as i32;
+            // Pentavalent N (nitro and N-oxide drawn with N=O) is exempt:
+            // RDKit rewrites it to the charge-separated form before perception.
+            let pentavalent_n = data.atomic_number == 7 && valence == 5;
+            if valence > lowest as i32 && !pentavalent_n {
+                return false;
+            }
+        }
+    }
     let outer = data.outer_electrons;
     let element_ok = data.atomic_number <= 10
         || (outer != 5 && outer != 6)
@@ -137,8 +158,8 @@ pub(crate) fn conjugated_bonds(mol: &Molecule, env: &AtomEnvironment) -> Vec<boo
             continue;
         }
         let bonds = env.adj.neighbors(atom);
-        for &(_, b1) in bonds {
-            if !is_unsaturated(b1) {
+        for &(partner, b1) in bonds {
+            if !is_unsaturated(b1) || !is_conjugation_candidate(mol, env, partner) {
                 continue;
             }
             for &(other, b2) in bonds {

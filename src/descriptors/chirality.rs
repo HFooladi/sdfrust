@@ -2,7 +2,9 @@
 //!
 //! Detects tetrahedral stereocenters (four substituents with distinct
 //! CIP-style ranks) and assigns RDKit-style chirality tags (CW/CCW) from the
-//! 3D signed volume or 2D wedge/dash bonds. Provides OGB atom feature 1.
+//! 3D signed volume or 2D wedge/dash bonds. Atoms with duplicate ranks keep
+//! their tag when they carry ring stereochemistry (cis/trans substituents on
+//! a ring, cage bridgeheads), as in RDKit. Provides OGB atom feature 1.
 //!
 //! Note: CW/CCW are *not* R/S. Like RDKit's `ChiralType`, the tag describes
 //! the order of the atom's bonds as listed in the molecule (looking from the
@@ -31,19 +33,24 @@
 //! ```
 
 use std::cmp::Ordering;
+use std::collections::VecDeque;
 
 use crate::bond::{BondOrder, BondStereo};
 use crate::descriptors::elements::get_element;
 use crate::descriptors::hybridization::{Hybridization, all_hybridizations};
+use crate::descriptors::rings::{Ring, sssr};
 use crate::descriptors::valence::implicit_hydrogen_count;
 use crate::graph::{AdjacencyList, is_hydrogen};
 use crate::molecule::Molecule;
 
 /// Maximum BFS depth for CIP priority assignment.
-const MAX_CIP_DEPTH: usize = 8;
+const MAX_CIP_DEPTH: usize = 64;
 
-/// Threshold for signed volume to distinguish CW/CCW from flat.
+/// Threshold for the 2D (wedge/dash) signed volume to distinguish CW/CCW from flat.
 const VOLUME_THRESHOLD: f64 = 0.01;
+
+/// Chiral volumes (Å³) within this of zero count as planar in 3D, as in RDKit.
+const ZERO_VOLUME_TOLERANCE: f64 = 0.1;
 
 /// Chirality tag for a tetrahedral stereocenter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -443,6 +450,36 @@ fn signed_volume(subs: &[(f64, f64, f64); 4], center: &(f64, f64, f64)) -> f64 {
     a.0 * bxc.0 + a.1 * bxc.1 + a.2 * bxc.2
 }
 
+/// Chiral tag from 3D coordinates, following RDKit's `assignChiralTypesFrom3D`:
+/// the triple product of the first three neighbour vectors (in bond order)
+/// decides; when those are coplanar with the center, a fourth neighbour does.
+fn tag_from_3d(neighbors: &[(f64, f64, f64)], center: &(f64, f64, f64)) -> ChiralTag {
+    if neighbors.len() < 3 {
+        return ChiralTag::Unspecified;
+    }
+    let rel = |p: &(f64, f64, f64)| (p.0 - center.0, p.1 - center.1, p.2 - center.2);
+    let triple = |a: (f64, f64, f64), b: (f64, f64, f64), c: (f64, f64, f64)| {
+        a.0 * (b.1 * c.2 - b.2 * c.1)
+            + a.1 * (b.2 * c.0 - b.0 * c.2)
+            + a.2 * (b.0 * c.1 - b.1 * c.0)
+    };
+    let tag = |vol: f64| {
+        if vol < -ZERO_VOLUME_TOLERANCE {
+            ChiralTag::CW
+        } else if vol > ZERO_VOLUME_TOLERANCE {
+            ChiralTag::CCW
+        } else {
+            ChiralTag::Unspecified
+        }
+    };
+    let (v1, v2, v3) = (rel(&neighbors[0]), rel(&neighbors[1]), rel(&neighbors[2]));
+    match tag(triple(v1, v2, v3)) {
+        // The fourth neighbour points the opposite way to the third
+        ChiralTag::Unspecified if neighbors.len() == 4 => tag(-triple(v1, v2, rel(&neighbors[3]))),
+        found => found,
+    }
+}
+
 // ============================================================
 // Public API
 // ============================================================
@@ -510,6 +547,8 @@ pub fn all_chiralities(mol: &Molecule) -> Vec<ChiralTag> {
     let mol_is_2d = is_2d(mol);
 
     let mut result = vec![ChiralTag::Unspecified; n];
+    // Geometric tags of atoms ruled out only by duplicate neighbour ranks
+    let mut ring_candidates = vec![ChiralTag::Unspecified; n];
 
     for (i, chirality) in result.iter_mut().enumerate() {
         if !is_potential_stereocenter(mol, i, &adj, &hybridizations) {
@@ -556,12 +595,18 @@ pub fn all_chiralities(mol: &Molecule) -> Vec<ChiralTag> {
         // Sort by CIP priority to check for duplicates
         let mut sorted_prios: Vec<&CipPriority> = sub_priorities.iter().map(|(p, _)| p).collect();
         sorted_prios.sort();
-        if sorted_prios[0] == sorted_prios[1]
+        // Duplicate ranks rule out an ordinary stereocenter, but the atom may
+        // still carry ring stereochemistry (resolved after this loop).
+        // An implicit H next to an explicit one is a CH2, however the explicit
+        // H's branch was ranked.
+        let two_hydrogens = impl_h > 0
+            && explicit_neighbors
+                .iter()
+                .any(|&nb| is_hydrogen(&mol.atoms[nb].element) && mol.atoms[nb].isotope.is_none());
+        let has_duplicates = two_hydrogens
+            || sorted_prios[0] == sorted_prios[1]
             || sorted_prios[1] == sorted_prios[2]
-            || sorted_prios[2] == sorted_prios[3]
-        {
-            continue;
-        }
+            || sorted_prios[2] == sorted_prios[3];
 
         // Get positions for signed volume calculation.
         // RDKit's CW/CCW is based on bond order (not CIP priority order).
@@ -598,20 +643,188 @@ pub fn all_chiralities(mol: &Molecule) -> Vec<ChiralTag> {
             }
         }
 
-        // Compute signed volume using atom-index-ordered neighbors.
-        // With the 4th neighbor (highest index / implicit H) behind the center:
-        // negative → CW, positive → CCW
-        let vol = signed_volume(&positions, &center_pos);
-
-        if vol < -VOLUME_THRESHOLD {
-            *chirality = ChiralTag::CW;
-        } else if vol > VOLUME_THRESHOLD {
-            *chirality = ChiralTag::CCW;
+        let tag = if mol_is_2d {
+            // Wedge/dash drawing: signed volume of the four substituents, with
+            // the 4th neighbor (or implicit H) behind the center.
+            let vol = signed_volume(&positions, &center_pos);
+            if vol < -VOLUME_THRESHOLD {
+                ChiralTag::CW
+            } else if vol > VOLUME_THRESHOLD {
+                ChiralTag::CCW
+            } else {
+                ChiralTag::Unspecified
+            }
+        } else {
+            tag_from_3d(&explicit_positions, &center_pos)
+        };
+        if has_duplicates {
+            ring_candidates[i] = tag;
+        } else {
+            *chirality = tag;
         }
-        // Near-zero → Unspecified (flat tetrahedron)
+    }
+
+    if ring_candidates.iter().any(|&t| t != ChiralTag::Unspecified) {
+        for i in ring_stereo_atoms(mol, &adj, &ring_candidates) {
+            result[i] = ring_candidates[i];
+        }
     }
 
     result
+}
+
+// ============================================================
+// Ring Stereochemistry
+// ============================================================
+
+/// Whether `idx` is a bridgehead: at least three ring bonds, and every SSSR
+/// ring through it shares two or more bonds with another ring through it
+/// (RDKit's `queryIsAtomBridgehead`).
+fn is_bridgehead(adj: &AdjacencyList, rings: &[Ring], ring_bond: &[bool], idx: usize) -> bool {
+    let atom_ring_bonds: Vec<usize> = adj
+        .neighbors(idx)
+        .iter()
+        .map(|&(_, b)| b)
+        .filter(|&b| ring_bond[b])
+        .collect();
+    if atom_ring_bonds.len() < 3 {
+        return false;
+    }
+    let through_atom = |r: &Ring| r.bonds.iter().any(|b| atom_ring_bonds.contains(b));
+    let mut overlaps = vec![false; rings.len()];
+    for (i, ring_i) in rings.iter().enumerate() {
+        if !through_atom(ring_i) {
+            continue;
+        }
+        for (j, ring_j) in rings.iter().enumerate().skip(i + 1) {
+            let shared = ring_j
+                .bonds
+                .iter()
+                .filter(|b| ring_i.bonds.contains(b))
+                .count();
+            if shared >= 2 && through_atom(ring_j) {
+                overlaps[i] = true;
+                overlaps[j] = true;
+            }
+        }
+        if !overlaps[i] {
+            return false;
+        }
+    }
+    true
+}
+
+/// Whether a ring atom whose neighbours have duplicate ranks can still be a
+/// ring stereocenter (RDKit's `atomIsCandidateForRingStereochem`).
+fn is_ring_stereo_candidate(
+    mol: &Molecule,
+    adj: &AdjacencyList,
+    rings: &[Ring],
+    ring_bond: &[bool],
+    idx: usize,
+) -> bool {
+    let neighbors = adj.neighbors(idx);
+    if !neighbors.iter().any(|&(_, b)| ring_bond[b]) {
+        return false;
+    }
+    // Three-coordinate N inverts unless it is in a 3-ring or a bridgehead
+    if normalize_element(&mol.atoms[idx].element) == "N"
+        && neighbors.len() + implicit_hydrogen_count(mol, idx) as usize == 3
+        && !rings
+            .iter()
+            .any(|r| r.size() == 3 && r.atoms.contains(&idx))
+        && !is_bridgehead(adj, rings, ring_bond, idx)
+    {
+        return false;
+    }
+
+    let mut ring_ranks: Vec<CipPriority> = Vec::new();
+    let mut ring_count = 0;
+    let mut chain_ranks: Vec<CipPriority> = Vec::new();
+    for &(neighbor, b) in neighbors {
+        let rank = compute_cip_priority(mol, adj, idx, neighbor);
+        if ring_bond[b] {
+            ring_count += 1;
+            if !ring_ranks.contains(&rank) {
+                ring_ranks.push(rank);
+            }
+        } else {
+            chain_ranks.push(rank);
+        }
+    }
+    match chain_ranks.len() {
+        // Two different chain substituents on a ring whose two arms are equivalent
+        2 => chain_ranks[0] != chain_ranks[1] && ring_count != ring_ranks.len(),
+        1 => ring_count > ring_ranks.len(),
+        0 => {
+            (ring_count == 4 && ring_ranks.len() == 3) || (ring_count == 3 && ring_ranks.len() == 2)
+        }
+        _ => false,
+    }
+}
+
+/// Atoms that keep their tag through ring stereochemistry: candidates with
+/// another candidate reachable along ring bonds, as in cis/trans
+/// 1,4-disubstituted cyclohexanes (RDKit's `findChiralAtomSpecialCases`).
+///
+/// `tags` holds the geometric tag of every atom with duplicate neighbour
+/// ranks, and `Unspecified` elsewhere.
+fn ring_stereo_atoms(mol: &Molecule, adj: &AdjacencyList, tags: &[ChiralTag]) -> Vec<usize> {
+    let rings = sssr(mol);
+    if rings.is_empty() {
+        return Vec::new();
+    }
+    let mut ring_bond = vec![false; mol.bond_count()];
+    for b in rings.iter().flat_map(|r| r.bonds.iter()) {
+        ring_bond[*b] = true;
+    }
+    let n = mol.atom_count();
+    let mut candidate_cache: Vec<Option<bool>> = vec![None; n];
+    let mut is_candidate = |i: usize| {
+        *candidate_cache[i].get_or_insert_with(|| {
+            tags[i] != ChiralTag::Unspecified
+                && is_ring_stereo_candidate(mol, adj, &rings, &ring_bond, i)
+        })
+    };
+
+    let mut kept = vec![false; n];
+    let mut atoms_seen = vec![false; n];
+    let mut atoms_used = vec![false; n];
+    let mut bonds_seen = vec![false; mol.bond_count()];
+    for start in 0..n {
+        if atoms_seen[start] || !is_candidate(start) {
+            continue;
+        }
+        // Breadth-first walk along ring bonds, looking for partner candidates
+        let mut queue: VecDeque<usize> = VecDeque::new();
+        let mut expand = |atom: usize,
+                          queue: &mut VecDeque<usize>,
+                          atoms_seen: &[bool],
+                          atoms_used: &mut [bool],
+                          require_unused: bool| {
+            for &(other, b) in adj.neighbors(atom) {
+                if bonds_seen[b] {
+                    continue;
+                }
+                bonds_seen[b] = true;
+                if ring_bond[b] && !atoms_seen[other] && !(require_unused && atoms_used[other]) {
+                    queue.push_back(other);
+                    atoms_used[other] = true;
+                }
+            }
+        };
+        expand(start, &mut queue, &atoms_seen, &mut atoms_used, false);
+        while let Some(atom) = queue.pop_front() {
+            atoms_seen[atom] = true;
+            if is_candidate(atom) {
+                kept[atom] = true;
+                kept[start] = true;
+            }
+            expand(atom, &mut queue, &atoms_seen, &mut atoms_used, true);
+        }
+        atoms_seen[start] = true;
+    }
+    (0..n).filter(|&i| kept[i]).collect()
 }
 
 #[cfg(test)]
@@ -619,6 +832,49 @@ mod tests {
     use super::*;
     use crate::atom::Atom;
     use crate::bond::{Bond, BondOrder, BondStereo};
+
+    #[test]
+    fn test_tag_from_3d_matches_rdkit_volume_rule() {
+        let center = (0.0, 0.0, 0.0);
+        let tetrahedron = [
+            (1.0, 1.0, 1.0),
+            (1.0, -1.0, -1.0),
+            (-1.0, 1.0, -1.0),
+            (-1.0, -1.0, 1.0),
+        ];
+        let tag = tag_from_3d(&tetrahedron, &center);
+        assert_ne!(tag, ChiralTag::Unspecified);
+        // Three neighbours are enough, and swapping two inverts the tag
+        assert_eq!(tag_from_3d(&tetrahedron[..3], &center), tag);
+        let swapped = [
+            tetrahedron[1],
+            tetrahedron[0],
+            tetrahedron[2],
+            tetrahedron[3],
+        ];
+        assert_ne!(tag_from_3d(&swapped, &center), tag);
+        assert_ne!(tag_from_3d(&swapped, &center), ChiralTag::Unspecified);
+
+        // First three coplanar with the center: the fourth neighbour decides
+        let flat_first_three = [
+            (1.0, 0.0, 0.0),
+            (-0.5, 0.87, 0.0),
+            (-0.5, -0.87, 0.0),
+            (0.0, 0.0, 1.0),
+        ];
+        assert_eq!(
+            tag_from_3d(&flat_first_three[..3], &center),
+            ChiralTag::Unspecified
+        );
+        assert_ne!(
+            tag_from_3d(&flat_first_three, &center),
+            ChiralTag::Unspecified
+        );
+
+        // Volumes inside RDKit's 0.1 tolerance are planar
+        let nearly_flat = [(1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (-1.0, -1.0, 0.05)];
+        assert_eq!(tag_from_3d(&nearly_flat, &center), ChiralTag::Unspecified);
+    }
 
     #[test]
     fn test_achiral_methane() {
