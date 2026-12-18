@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- README banner image (`assets/sdfrust_banner.png`), also shown on the PyPI
+  page. The `assets/` folder is excluded from the published crate.
+
 ## [0.7.1] - 2026-12-03
 
 Release to archive sdfrust on Zenodo and mint a citable DOI, and to update

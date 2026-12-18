@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="https://raw.githubusercontent.com/HFooladi/sdfrust/main/assets/sdfrust_banner.png" alt="sdfrust: small-molecule files and chemical perception (SDF, MOL2, XYZ), in Rust and Python" width="100%">
+</p>
+
 # sdfrust - Python Bindings
 
 Fast Rust-based SDF, MOL2, and XYZ molecular structure file parser with Python bindings, including transparent gzip decompression.
