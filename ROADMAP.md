@@ -535,7 +535,7 @@ maturin develop --features gzip
 - [x] Covalent radii data table (Cordero et al. 2008) with `covalent_radius()` lookup
 - [x] Bond inference algorithm: distance ≤ sum of covalent radii + tolerance
 - [x] `infer_bonds()` simple API with optional tolerance
-- [x] `infer_bonds_with_config()` full config API (tolerance, clear_existing_bonds)
+- [x] `infer_bonds_with_config()` full config API (tolerance, clear_existing_bonds, single_bonded_hydrogen)
 - [x] `BondInferenceConfig` struct for fine-grained control
 - [x] `Molecule::infer_bonds()` convenience method
 - [x] Python bindings (`mol.infer_bonds()`)
@@ -593,6 +593,7 @@ print(mol.num_bonds)          # 2
 - Phase B (bond order assignment using valence constraints) deferred to Phase 11
 - Default tolerance of 0.45 A matches xyz2mol and Open Babel
 - Minimum distance threshold (0.01 A) prevents bonding overlapping atoms
+- Each hydrogen keeps only its closest partner (`single_bonded_hydrogen`), so clashing hydrogens are not bonded to each other; compared with the source bonds, RDKit `rdDetermineBonds` and OpenBabel in `compare_tools.py`
 
 ---
 
@@ -805,6 +806,17 @@ src/
 **Key design insight:** CIP priorities determine IF an atom is a stereocenter (all 4 substituents must have different priority). The CW/CCW tag is determined by signed volume using atom INDEX ordering (not CIP priority ordering), matching RDKit's convention.
 
 **Validated on:** aspirin, caffeine, glucose, galactose, acetaminophen, methionine, ibuprofen, dopamine, cholesterol, drug_library (6 molecules) — **0 mismatches** across all atoms.
+
+### Verification ✅
+
+How the library is checked is described in `VALIDATION.md`:
+
+- [x] Differential comparison with RDKit, OpenBabel and `ogb` as a CI gate (`compare_tools.py --check`, `parity_baseline.json`): 59 features, including MOL2/XYZ and bond inference
+- [x] Property-based tests (`tests/property_tests.rs`) and four fuzz targets (`fuzz/`, weekly workflow)
+- [x] Golden file shared by the Rust and Python APIs (`tests/golden/features.txt`)
+- [x] Invariance tests: atom order, rigid motion, reflection, file format
+- [x] Speed measured against RDKit per task (`speed_vs_rdkit.py`, `BENCHMARK_RESULTS.md`)
+- [ ] Gasteiger charges and ECFP are slower than RDKit (2.7x and 1.3x): profile and optimise
 
 ### Remaining Phases (Future)
 

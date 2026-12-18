@@ -25,6 +25,7 @@
 use crate::bond::{Bond, BondOrder};
 use crate::descriptors::elements::covalent_radius;
 use crate::error::{Result, SdfError};
+use crate::graph::is_hydrogen;
 use crate::molecule::Molecule;
 
 /// Default tolerance in Angstroms added to the sum of covalent radii.
@@ -42,6 +43,11 @@ pub struct BondInferenceConfig {
     pub tolerance: f64,
     /// Whether to clear existing bonds before inference (default: true).
     pub clear_existing_bonds: bool,
+    /// Give each hydrogen at most one bond, to its closest neighbour relative
+    /// to the covalent radii (default: true). Without this, two hydrogens
+    /// that clash sterically are bonded to each other as well as to their
+    /// heavy atoms. Turn it off for bridging hydrides such as diborane.
+    pub single_bonded_hydrogen: bool,
 }
 
 impl Default for BondInferenceConfig {
@@ -49,6 +55,7 @@ impl Default for BondInferenceConfig {
         Self {
             tolerance: DEFAULT_TOLERANCE,
             clear_existing_bonds: true,
+            single_bonded_hydrogen: true,
         }
     }
 }
@@ -120,7 +127,9 @@ pub fn infer_bonds_with_config(mol: &mut Molecule, config: &BondInferenceConfig)
         mol.bonds.clear();
     }
 
+    // Candidate bonds with their length relative to the sum of covalent radii
     let n = mol.atoms.len();
+    let mut candidates: Vec<(usize, usize, f64)> = Vec::new();
     for i in 0..n {
         for j in (i + 1)..n {
             let dx = mol.atoms[i].x - mol.atoms[j].x;
@@ -131,10 +140,37 @@ pub fn infer_bonds_with_config(mol: &mut Molecule, config: &BondInferenceConfig)
             let max_dist = radii[i] + radii[j] + config.tolerance;
 
             if dist > MIN_DISTANCE && dist <= max_dist {
-                mol.bonds.push(Bond::new(i, j, BondOrder::Single));
+                candidates.push((i, j, dist / (radii[i] + radii[j])));
             }
         }
     }
+
+    if config.single_bonded_hydrogen {
+        // The best partner of each hydrogen: smallest relative length, and a
+        // heavy atom before another hydrogen. A candidate survives if it is
+        // the best bond of every hydrogen it touches.
+        let is_h: Vec<bool> = mol.atoms.iter().map(|a| is_hydrogen(&a.element)).collect();
+        let mut best: Vec<Option<(bool, f64, usize)>> = vec![None; n];
+        for &(i, j, relative) in &candidates {
+            for (h, other) in [(i, j), (j, i)] {
+                if !is_h[h] {
+                    continue;
+                }
+                let key = (is_h[other], relative, other);
+                if best[h].is_none_or(|b| (key.0, key.1) < (b.0, b.1)) {
+                    best[h] = Some(key);
+                }
+            }
+        }
+        let keeps = |h: usize, other: usize| !is_h[h] || best[h].is_some_and(|b| b.2 == other);
+        candidates.retain(|&(i, j, _)| keeps(i, j) && keeps(j, i));
+    }
+
+    mol.bonds.extend(
+        candidates
+            .into_iter()
+            .map(|(i, j, _)| Bond::new(i, j, BondOrder::Single)),
+    );
 
     Ok(())
 }

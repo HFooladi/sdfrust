@@ -39,6 +39,10 @@
    "disagree": 0,
    "total": 113318
   },
+  "atom.smallest_ring": {
+   "disagree": 0,
+   "total": 113318
+  },
   "atom.total_degree": {
    "disagree": 0,
    "total": 113318
@@ -94,6 +98,50 @@
   "ecfp.morgan_bits_r3": {
    "disagree": 0,
    "total": 4553
+  },
+  "infer_bonds.vs_openbabel": {
+   "disagree": 3,
+   "total": 150
+  },
+  "infer_bonds.vs_rdkit": {
+   "disagree": 1,
+   "total": 474
+  },
+  "infer_bonds.vs_source": {
+   "disagree": 3,
+   "total": 474
+  },
+  "mol2.read.bond_orders_vs_rdkit": {
+   "disagree": 0,
+   "total": 150
+  },
+  "mol2.read.bond_pairs": {
+   "disagree": 0,
+   "total": 150
+  },
+  "mol2.read.elements": {
+   "disagree": 0,
+   "total": 150
+  },
+  "mol2.read.formula": {
+   "disagree": 0,
+   "total": 150
+  },
+  "mol2.read.partial_charges_vs_rdkit": {
+   "disagree": 0,
+   "total": 150
+  },
+  "mol2.write.bond_pairs": {
+   "disagree": 0,
+   "total": 150
+  },
+  "mol2.write.elements": {
+   "disagree": 0,
+   "total": 150
+  },
+  "mol2.write.openbabel_can_read": {
+   "disagree": 0,
+   "total": 150
   },
   "ogb.atom.aromatic": {
    "disagree": 0,
@@ -194,6 +242,18 @@
   "roundtrip.radicals": {
    "disagree": 0,
    "total": 4553
+  },
+  "xyz.coordinates": {
+   "disagree": 0,
+   "total": 474
+  },
+  "xyz.elements": {
+   "disagree": 0,
+   "total": 474
+  },
+  "xyz.formula": {
+   "disagree": 0,
+   "total": 474
   }
  },
  "files": 140,

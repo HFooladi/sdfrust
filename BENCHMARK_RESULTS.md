@@ -2,13 +2,34 @@
 
 This document contains performance benchmark results for sdfrust, comparing it against Python-based alternatives.
 
-## Quick Summary
+## Quick Summary: sdfrust vs RDKit on the same molecules
 
-| Tool | Throughput (mol/s) | Relative Speed |
-|------|-------------------|----------------|
-| **sdfrust (Rust)** | ~200,000-245,000 | 1.0x (baseline) |
-| RDKit (Python) | ~30,000-50,000 | 4-8x slower |
-| Pure Python | ~3,000-5,000 | 40-80x slower |
+Measured with `sdfrust-python/benchmarks/speed_vs_rdkit.py`: both libraries are
+called from Python on the same SDF text, single-threaded, best of 5 runs.
+Dataset: 1,999 PDBbind 2024 ligands (61 atoms on average, hydrogens explicit).
+sdfrust 0.7.1, RDKit 2025.09.5, ogb 1.3.6, Python 3.11, AMD EPYC 7713.
+
+| Task | sdfrust (mol/s) | RDKit (mol/s) | sdfrust vs RDKit |
+|---|---|---|---|
+| Parse SDF (RDKit with `sanitize=False`) | 52,400 | 8,700 | 6.0x faster |
+| Parse + rings, aromaticity, hybridization, conjugation (RDKit with `sanitize=True`) | 6,000 | 4,000 | 1.5x faster |
+| OGB atom + bond features (`ogb.utils.features` on RDKit molecules) | 2,200 | 2,150 | the same |
+| ECFP4 / Morgan fingerprint, 2048 bits | 8,500 | 11,400 | 1.3x slower |
+| Gasteiger charges | 8,300 | 22,700 | 2.7x slower |
+
+sdfrust is faster where the work is reading text and walking the graph, and
+slower than RDKit's C++ at Gasteiger charges and Morgan fingerprints. Whether
+the two libraries compute the *same* values is a separate question, answered
+in [VALIDATION.md](VALIDATION.md): on these features they do.
+
+```bash
+cd sdfrust-python && source .venv/bin/activate
+python benchmarks/speed_vs_rdkit.py                 # RDKit's bundled EGFR/CDK2 ligands
+PDBBIND_2024_DIR=/path/to/PDBbind_2024 python benchmarks/speed_vs_rdkit.py --pdbbind 2000
+```
+
+The throughput figures further down (200,000+ molecules/s) are for the Rust
+API on five-atom synthetic molecules and are not comparable with this table.
 
 ## Running the Benchmarks
 

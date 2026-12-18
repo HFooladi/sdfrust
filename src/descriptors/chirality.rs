@@ -39,7 +39,7 @@ use crate::bond::{BondOrder, BondStereo};
 use crate::descriptors::elements::get_element;
 use crate::descriptors::hybridization::{Hybridization, all_hybridizations};
 use crate::descriptors::rings::{Ring, sssr};
-use crate::descriptors::valence::implicit_hydrogen_count;
+use crate::descriptors::valence::{all_implicit_hydrogen_counts, implicit_hydrogen_count};
 use crate::graph::{AdjacencyList, is_hydrogen};
 use crate::molecule::Molecule;
 
@@ -135,10 +135,31 @@ fn bond_multiplicity(order: BondOrder) -> usize {
     }
 }
 
+/// Per-atom data every CIP ranking of a molecule needs, computed once.
+pub(crate) struct CipContext {
+    /// Atomic number of each atom (0 for unknown elements).
+    atomic_numbers: Vec<u8>,
+    /// Implicit hydrogen count of each atom.
+    pub(crate) implicit_h: Vec<u8>,
+}
+
+impl CipContext {
+    /// Collect atomic numbers and implicit hydrogen counts of `mol`.
+    pub(crate) fn new(mol: &Molecule) -> Self {
+        Self {
+            atomic_numbers: (0..mol.atom_count())
+                .map(|i| atomic_number_of(mol, i))
+                .collect(),
+            implicit_h: all_implicit_hydrogen_counts(mol),
+        }
+    }
+}
+
 /// Compute CIP priority for a substituent starting at `start_neighbor` of `center`.
 pub(crate) fn compute_cip_priority(
     mol: &Molecule,
     adj: &AdjacencyList,
+    ctx: &CipContext,
     center: usize,
     start_neighbor: usize,
 ) -> CipPriority {
@@ -148,7 +169,7 @@ pub(crate) fn compute_cip_priority(
     let start_an = if start_neighbor == usize::MAX {
         1 // implicit H
     } else {
-        atomic_number_of(mol, start_neighbor)
+        ctx.atomic_numbers[start_neighbor]
     };
     let mut layers = vec![vec![start_an]];
 
@@ -166,7 +187,7 @@ pub(crate) fn compute_cip_priority(
     let mut phantom_ans: Vec<u8> = Vec::new();
     // Add phantom copies for the start bond (multiplicity - 1)
     for _ in 1..start_mult {
-        phantom_ans.push(atomic_number_of(mol, start_neighbor));
+        phantom_ans.push(ctx.atomic_numbers[start_neighbor]);
     }
 
     // Visited set
@@ -185,7 +206,7 @@ pub(crate) fn compute_cip_priority(
         for &node_idx in &current_real {
             // Expand real atom: add its neighbors
             for &(neighbor, bond_idx) in adj.neighbors(node_idx) {
-                let an = atomic_number_of(mol, neighbor);
+                let an = ctx.atomic_numbers[neighbor];
                 let mult = mol
                     .bonds
                     .get(bond_idx)
@@ -210,8 +231,7 @@ pub(crate) fn compute_cip_priority(
             }
 
             // Add implicit hydrogens at this node
-            let impl_h = implicit_hydrogen_count(mol, node_idx);
-            layer_ans.extend(std::iter::repeat_n(1u8, impl_h as usize));
+            layer_ans.extend(std::iter::repeat_n(1u8, ctx.implicit_h[node_idx] as usize));
         }
 
         if layer_ans.is_empty() {
@@ -543,6 +563,7 @@ pub fn all_chiralities(mol: &Molecule) -> Vec<ChiralTag> {
     }
 
     let adj = AdjacencyList::from_molecule(mol);
+    let cip = CipContext::new(mol);
     let hybridizations = all_hybridizations(mol);
     let mol_is_2d = is_2d(mol);
 
@@ -569,7 +590,7 @@ pub fn all_chiralities(mol: &Molecule) -> Vec<ChiralTag> {
 
         let mut sub_priorities: Vec<(CipPriority, usize)> = Vec::with_capacity(4);
         for &neighbor in &explicit_neighbors {
-            let priority = compute_cip_priority(mol, &adj, i, neighbor);
+            let priority = compute_cip_priority(mol, &adj, &cip, i, neighbor);
             sub_priorities.push((priority, neighbor));
         }
         // Add implicit H (lowest real priority) and, for sulfoxide-like
@@ -665,7 +686,7 @@ pub fn all_chiralities(mol: &Molecule) -> Vec<ChiralTag> {
     }
 
     if ring_candidates.iter().any(|&t| t != ChiralTag::Unspecified) {
-        for i in ring_stereo_atoms(mol, &adj, &ring_candidates) {
+        for i in ring_stereo_atoms(mol, &adj, &cip, &ring_candidates) {
             result[i] = ring_candidates[i];
         }
     }
@@ -719,6 +740,7 @@ fn is_bridgehead(adj: &AdjacencyList, rings: &[Ring], ring_bond: &[bool], idx: u
 fn is_ring_stereo_candidate(
     mol: &Molecule,
     adj: &AdjacencyList,
+    cip: &CipContext,
     rings: &[Ring],
     ring_bond: &[bool],
     idx: usize,
@@ -742,7 +764,7 @@ fn is_ring_stereo_candidate(
     let mut ring_count = 0;
     let mut chain_ranks: Vec<CipPriority> = Vec::new();
     for &(neighbor, b) in neighbors {
-        let rank = compute_cip_priority(mol, adj, idx, neighbor);
+        let rank = compute_cip_priority(mol, adj, cip, idx, neighbor);
         if ring_bond[b] {
             ring_count += 1;
             if !ring_ranks.contains(&rank) {
@@ -769,7 +791,12 @@ fn is_ring_stereo_candidate(
 ///
 /// `tags` holds the geometric tag of every atom with duplicate neighbour
 /// ranks, and `Unspecified` elsewhere.
-fn ring_stereo_atoms(mol: &Molecule, adj: &AdjacencyList, tags: &[ChiralTag]) -> Vec<usize> {
+fn ring_stereo_atoms(
+    mol: &Molecule,
+    adj: &AdjacencyList,
+    cip: &CipContext,
+    tags: &[ChiralTag],
+) -> Vec<usize> {
     let rings = sssr(mol);
     if rings.is_empty() {
         return Vec::new();
@@ -783,7 +810,7 @@ fn ring_stereo_atoms(mol: &Molecule, adj: &AdjacencyList, tags: &[ChiralTag]) ->
     let mut is_candidate = |i: usize| {
         *candidate_cache[i].get_or_insert_with(|| {
             tags[i] != ChiralTag::Unspecified
-                && is_ring_stereo_candidate(mol, adj, &rings, &ring_bond, i)
+                && is_ring_stereo_candidate(mol, adj, cip, &rings, &ring_bond, i)
         })
     };
 
