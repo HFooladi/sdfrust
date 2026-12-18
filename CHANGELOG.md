@@ -26,6 +26,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   same file as the Rust library.
 - `tests/invariance_tests.rs`: results are independent of atom and bond
   order, rigid motion and file format, and mirroring swaps CW/CCW only.
+- `compare_tools.py` now also compares XYZ and MOL2 reading and writing with
+  RDKit and OpenBabel, bond inference with the source file, RDKit
+  `rdDetermineBonds` and OpenBabel, and the smallest ring size of every atom.
+- `sdfrust-python/benchmarks/speed_vs_rdkit.py`: times sdfrust against RDKit
+  on the same molecules; results in `BENCHMARK_RESULTS.md`.
+- `BondInferenceConfig::single_bonded_hydrogen` (default `true`).
+
+### Changed
+
+- `infer_bonds` gives each hydrogen at most one bond, to its closest partner.
+  Clashing hydrogens are no longer bonded to each other: on 2,043 PDBbind
+  ligands the inferred bonds now equal the file's bonds for 98.8% of molecules
+  (was 95.8%). Set `single_bonded_hydrogen: false` for the old distance-only
+  rule, e.g. for bridging hydrides.
+- Chirality perception and OGB atom features are about 25% faster than in
+  0.7.1: atomic numbers and implicit hydrogens are computed once per molecule
+  instead of once per visited atom.
+- README and `BENCHMARK_RESULTS.md` report measured speed against RDKit per
+  task instead of a single parsing figure.
 
 ### Fixed
 

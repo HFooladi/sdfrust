@@ -15,10 +15,13 @@ value by value:
 | Parsing | RDKit | record count, atom and bond counts, formal charges, isotopes, radicals |
 | Round trip | RDKit | sdfrust writes, RDKit reads back: atoms, bond orders, charges, isotopes, radicals |
 | Descriptors | RDKit, OpenBabel | molecular weight, exact mass, formula, ring count, SSSR sizes, rotatable bonds |
-| Perception | RDKit | aromaticity, hybridization, conjugation, implicit H, ring membership, chiral tags |
+| Perception | RDKit | aromaticity, hybridization, conjugation, implicit H, ring membership, smallest ring size, chiral tags, double-bond stereo |
 | Charges | RDKit, OpenBabel | Gasteiger partial charges |
 | Fingerprints | RDKit | Morgan/ECFP bits at radius 2 and 3 |
 | GNN features | `ogb.utils.features` | all 9 atom and 3 bond features |
+| XYZ | RDKit | RDKit writes, sdfrust reads: elements, coordinates, formula |
+| MOL2 | OpenBabel, RDKit | OpenBabel writes, sdfrust reads (elements, bonds, formula; bond types and partial charges as RDKit reads the same text); sdfrust writes, OpenBabel reads back |
+| Bond inference | source file, RDKit `rdDetermineBonds`, OpenBabel | connectivity recovered from coordinates alone |
 | Robustness | — | 17 edge cases (malformed records, huge counts, non-ASCII input, limits) |
 
 The corpus is the repository's test files, 61 hand-picked edge-case molecules
@@ -28,7 +31,10 @@ RDKit, and RDKit's EGFR and CDK2 ligand sets: 4,553 molecules, 113,318 atoms.
 ### Current agreement
 
 On that corpus sdfrust agrees with RDKit 2025.09.5 and ogb 1.3.6 on **every
-value of every feature** (44 features, no disagreements). The full table is in
+value of every feature**, and reads and writes MOL2 and XYZ consistently with
+RDKit and OpenBabel on every molecule tried. Of the 59 features compared, the
+only ones below 100% are bond inference (see below) and two OpenBabel
+conventions. The full table is in
 [`sdfrust-python/benchmarks/reports/latest.md`](sdfrust-python/benchmarks/reports/latest.md).
 
 On a further 2,140 ligands from PDBbind 2024 (122,731 atoms), which contain
@@ -45,6 +51,26 @@ far messier structures, agreement with RDKit is:
 
 Each remaining difference is explained under [Known differences](#known-differences).
 Report: [`pdbbind2024_sample2000.md`](sdfrust-python/benchmarks/reports/pdbbind2024_sample2000.md).
+
+### Other formats and bond inference
+
+For every 3D molecule with explicit hydrogens (474 in the main corpus, 2,043
+PDBbind ligands) the molecule is written to XYZ by RDKit and read by sdfrust;
+for a subset (150 and 300; each needs several OpenBabel runs) it also goes
+through MOL2 in both directions.
+
+| Check | Main corpus | PDBbind sample |
+|---|---|---|
+| XYZ elements, coordinates, formula | 474 / 474 | 2,043 / 2,043 |
+| MOL2 written by OpenBabel: elements, bonds, formula | 150 / 150 | 300 / 300 |
+| …bond types and partial charges equal to RDKit's reading of the same text | 150 / 150 | 300 / 300 |
+| MOL2 written by sdfrust: OpenBabel reads the same atoms and bonds | 150 / 150 | 300 / 300 |
+| Inferred bonds equal to the bonds in the source file | 471 / 474 | 2,018 / 2,043 |
+| Inferred bonds equal to RDKit `DetermineConnectivity` | 473 / 474 | 2,032 / 2,043 |
+| Inferred bonds equal to OpenBabel | 147 / 150 | 294 / 300 |
+
+Bond inference is the one feature here that is a heuristic rather than a port,
+so it is not expected to reach 100%: see [Known differences](#bond-inference).
 
 ### It is enforced in CI
 
@@ -136,6 +162,14 @@ runs; see [`fuzz/README.md`](fuzz/README.md) to run them locally.
 
 Every defect found this way is fixed and pinned in `tests/regression_tests.rs`.
 
+## Speed
+
+Agreement says nothing about speed, so that is measured separately, on the
+same molecules through the Python bindings of both libraries
+(`sdfrust-python/benchmarks/speed_vs_rdkit.py`). sdfrust is faster at parsing
+and perception and slower at Gasteiger charges and fingerprints; the numbers
+are in [BENCHMARK_RESULTS.md](BENCHMARK_RESULTS.md).
+
 ## Real-world corpus
 
 All 27,670 ligand SDF files of PDBbind 2024 parse without error:
@@ -171,6 +205,23 @@ constitutionally (1 bond, 1fd0).
 **Molecules RDKit rejects.** sdfrust parses files with valences RDKit refuses
 (1 PDBbind ligand, 1lvk). Check `implicit_hydrogen_count` and formal charges
 yourself if your pipeline depends on valence sanity.
+
+### Bond inference
+
+`infer_bonds` bonds two atoms that are closer than the sum of their covalent
+radii plus 0.45 Å, and gives each hydrogen only its closest partner. It cannot
+match the source file where the file's own bonds do not follow from distances:
+
+- **Metal contacts.** Ligands drawn without bonds to a metal that sits at
+  bonding distance (Fe–O, V–O) get those bonds (most of the PDBbind cases).
+- **Distorted coordinates.** Crystal-structure ligands with a hydrogen 0.25–0.9 Å
+  from a second atom, or heavy atoms squeezed to bonding distance (S···S at
+  2.05 Å drawn as non-bonded), and the hand-written test files with schematic
+  geometry.
+
+RDKit and OpenBabel use different radii and rules and disagree with the source
+file about as often on the same molecules. Use the bonds from the file when it
+has them.
 
 ### From OpenBabel
 

@@ -232,3 +232,62 @@ fn test_overlapping_atoms_no_bond() {
     infer_bonds(&mut mol, None).unwrap();
     assert_eq!(mol.bond_count(), 0);
 }
+
+// ---------------------------------------------------------------------------
+// One bond per hydrogen
+// ---------------------------------------------------------------------------
+
+/// Two methyl-like C–H groups whose hydrogens clash at 0.8 Å.
+fn clashing_hydrogens() -> Molecule {
+    let mut mol = Molecule::new("clash");
+    mol.atoms.push(Atom::new(0, "C", 0.0, 0.0, 0.0));
+    mol.atoms.push(Atom::new(1, "H", 1.09, 0.0, 0.0));
+    mol.atoms.push(Atom::new(2, "H", 1.89, 0.0, 0.0));
+    mol.atoms.push(Atom::new(3, "C", 2.98, 0.0, 0.0));
+    mol
+}
+
+#[test]
+fn clashing_hydrogens_are_not_bonded_to_each_other() {
+    let mut mol = clashing_hydrogens();
+    infer_bonds(&mut mol, None).unwrap();
+    let pairs: Vec<(usize, usize)> = mol.bonds.iter().map(|b| (b.atom1, b.atom2)).collect();
+    assert_eq!(pairs, vec![(0, 1), (2, 3)]);
+}
+
+#[test]
+fn hydrogen_keeps_its_closest_heavy_atom() {
+    // H sits between O (covalent distance) and N (hydrogen-bond contact
+    // squeezed to within the tolerance)
+    let mut mol = Molecule::new("hbond");
+    mol.atoms.push(Atom::new(0, "O", 0.0, 0.0, 0.0));
+    mol.atoms.push(Atom::new(1, "H", 0.97, 0.0, 0.0));
+    mol.atoms.push(Atom::new(2, "N", 2.40, 0.0, 0.0));
+    infer_bonds(&mut mol, None).unwrap();
+    let pairs: Vec<(usize, usize)> = mol.bonds.iter().map(|b| (b.atom1, b.atom2)).collect();
+    assert_eq!(pairs, vec![(0, 1)]);
+}
+
+#[test]
+fn dihydrogen_is_still_bonded() {
+    let mut mol = Molecule::new("H2");
+    mol.atoms.push(Atom::new(0, "H", 0.0, 0.0, 0.0));
+    mol.atoms.push(Atom::new(1, "H", 0.74, 0.0, 0.0));
+    infer_bonds(&mut mol, None).unwrap();
+    assert_eq!(mol.bond_count(), 1);
+}
+
+#[test]
+fn single_bonded_hydrogen_can_be_turned_off() {
+    let mut mol = clashing_hydrogens();
+    let config = BondInferenceConfig {
+        single_bonded_hydrogen: false,
+        ..Default::default()
+    };
+    infer_bonds_with_config(&mut mol, &config).unwrap();
+    assert_eq!(
+        mol.bond_count(),
+        3,
+        "pure distance rule bonds the clash too"
+    );
+}

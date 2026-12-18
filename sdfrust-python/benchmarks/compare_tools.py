@@ -24,6 +24,7 @@ import gzip
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -335,6 +336,7 @@ def compare_molecule(t: Tally, path: Path, idx: int, ours, rd, ob, raw=None):
         arom = ours.all_aromatic_atoms()
         hyb = ours.all_hybridizations()
         chi = ours.all_chiralities()
+        ring_info = rd.GetRingInfo()
         for i, a in enumerate(rd.GetAtoms()):
             actx = f"{ctx} atom {i} {a.GetSymbol()}"
             t.check("atom.aromatic", bool(arom[i]), a.GetIsAromatic(), actx)
@@ -342,6 +344,7 @@ def compare_molecule(t: Tally, path: Path, idx: int, ours, rd, ob, raw=None):
             t.check("atom.implicit_h", ours.implicit_hydrogen_count(i), a.GetTotalNumHs(includeNeighbors=False), actx)
             t.check("atom.total_degree", ours.atom_degree(i) + ours.implicit_hydrogen_count(i), a.GetTotalDegree(), actx)
             t.check("atom.in_ring", bool(ours.is_atom_in_ring(i)), a.IsInRing(), actx)
+            t.check("atom.smallest_ring", ours.smallest_ring_size(i), min(ring_info.AtomRingSizes(i), default=None), actx)
             t.check("atom.chiral_tag", chi[i], rdkit_chiral(a), actx)
 
     _safe(t, "atom.perception", ctx, per_atom)
@@ -435,6 +438,130 @@ def _safe(t, feature, ctx, fn):
         if isinstance(exc, KeyboardInterrupt):
             raise
         t.crash(feature, ctx, exc)
+
+
+# ----------------------------------------------------------------------------
+# MOL2, XYZ and bond inference
+# ----------------------------------------------------------------------------
+
+
+def _obabel_convert(text: str, fmt_in: str, fmt_out: str, *extra: str):
+    """Convert ``text`` with the obabel CLI; ``None`` if it fails."""
+    try:
+        out = subprocess.run([OBABEL, f"-i{fmt_in}", f"-o{fmt_out}", *extra],
+                             input=text, capture_output=True, text=True, timeout=30).stdout
+        return out or None
+    except Exception:
+        return None
+
+
+def _pairs(mol):
+    """Bonds of an RDKit molecule as a sorted list of atom-index pairs."""
+    return sorted(tuple(sorted((b.GetBeginAtomIdx(), b.GetEndAtomIdx()))) for b in mol.GetBonds())
+
+
+def _our_pairs(mol):
+    return sorted(tuple(sorted((b.atom1, b.atom2))) for b in mol.bonds)
+
+
+def _neutral_formula(formula: str) -> str:
+    """Drop the charge suffix: MOL2 and XYZ carry no formal charges."""
+    return re.sub(r"[+-]\d*$", "", formula)
+
+
+def compare_other_formats(t: Tally, ctx: str, rd, obabel_budget: list):
+    """Compare MOL2/XYZ parsing, MOL2 writing and bond inference for one 3D, all-explicit-H molecule.
+
+    ``rd`` is the RDKit molecule read from SDF; it is the source of truth for
+    the topology. ``obabel_budget`` is a one-element list counting down the
+    OpenBabel subprocess calls still allowed.
+    """
+    from rdkit.Chem import rdDetermineBonds
+
+    symbols = [a.GetSymbol() for a in rd.GetAtoms()]
+    truth = _pairs(rd)
+    source_formula = _neutral_formula(rdMolDescriptors.CalcMolFormula(rd))
+    conf = rd.GetConformer()
+
+    # --- XYZ: RDKit writes, sdfrust reads ---------------------------------
+    xyz = Chem.MolToXYZBlock(rd)
+    ours = sdfrust.parse_xyz_string(xyz)
+    t.check("xyz.elements", [a.element for a in ours.atoms], symbols, ctx)
+    drift = max((abs(c - r) for a, i in zip(ours.atoms, range(rd.GetNumAtoms()))
+                 for c, r in zip((a.x, a.y, a.z), conf.GetAtomPosition(i))), default=0.0)
+    t.check("xyz.coordinates", drift < 1e-4, True, ctx)
+    t.check("xyz.formula", ours.formula(), source_formula, ctx)
+
+    # --- Bond inference from coordinates alone -----------------------------
+    def infer():
+        ours.infer_bonds()
+        return _our_pairs(ours)
+
+    try:
+        inferred = infer()
+    except BaseException as exc:
+        if isinstance(exc, KeyboardInterrupt):
+            raise
+        t.crash("infer_bonds.vs_source", ctx, exc)
+        inferred = None
+    if inferred is not None:
+        t.check("infer_bonds.vs_source", inferred, truth, ctx)
+        try:
+            ref = Chem.MolFromXYZBlock(xyz)
+            rdDetermineBonds.DetermineConnectivity(ref)
+            t.check("infer_bonds.vs_rdkit", inferred, _pairs(ref), ctx)
+        except Exception:
+            pass  # RDKit could not determine connectivity; nothing to compare
+        if OBABEL and obabel_budget[0] > 0:
+            obabel_budget[0] -= 1
+            sdf = _obabel_convert(xyz, "xyz", "sdf")
+            ref = Chem.MolFromMolBlock(sdf, sanitize=False, removeHs=False) if sdf else None
+            if ref is not None and ref.GetNumAtoms() == len(symbols):
+                t.check("infer_bonds.vs_openbabel", inferred, _pairs(ref), ctx)
+
+    if not OBABEL or obabel_budget[0] <= 0:
+        return
+    obabel_budget[0] -= 3
+
+    # --- MOL2: OpenBabel writes, sdfrust reads -----------------------------
+    molblock = Chem.MolToMolBlock(rd)
+    mol2 = _obabel_convert(molblock, "sdf", "mol2")
+    if mol2:
+        ours2 = sdfrust.parse_mol2_string(mol2)
+        t.check("mol2.read.elements", [a.element for a in ours2.atoms], symbols, ctx)
+        t.check("mol2.read.bond_pairs", _our_pairs(ours2), truth, ctx)
+        # sdfrust infers +1 on N.4, so compare without the charge suffix
+        t.check("mol2.read.formula", _neutral_formula(ours2.formula()), source_formula, ctx)
+        ref = Chem.MolFromMol2Block(mol2, sanitize=False, removeHs=False)
+        if ref is not None and ref.GetNumAtoms() == len(symbols):
+            # Bond types as RDKit reads the same MOL2 text ('ar' -> aromatic)
+            order = {"single": 1.0, "double": 2.0, "triple": 3.0, "aromatic": 1.5}
+            ours_orders = sorted((*sorted((b.atom1, b.atom2)), order.get(str(b.order).lower().split(".")[-1], 0.0))
+                                 for b in ours2.bonds)
+            ref_orders = sorted((*sorted((b.GetBeginAtomIdx(), b.GetEndAtomIdx())), b.GetBondTypeAsDouble())
+                                for b in ref.GetBonds())
+            t.check("mol2.read.bond_orders_vs_rdkit", ours_orders, ref_orders, ctx)
+            charges = [a.GetDoubleProp("_TriposPartialCharge") if a.HasProp("_TriposPartialCharge") else None
+                       for a in ref.GetAtoms()]
+            if all(c is not None for c in charges):
+                ours_q = [a.partial_charge for a in ours2.atoms]
+                ok = all(q is not None and abs(q - c) < 1e-4 for q, c in zip(ours_q, charges))
+                t.check("mol2.read.partial_charges_vs_rdkit", ok, True, ctx)
+
+    # --- MOL2: sdfrust writes, OpenBabel reads ------------------------------
+    written = sdfrust.write_mol2_string(sdfrust.parse_sdf_string(molblock + "$$$$\n"))
+    back = _obabel_convert(written, "mol2", "sdf")
+    ref = Chem.MolFromMolBlock(back, sanitize=False, removeHs=False) if back else None
+    t.check("mol2.write.openbabel_can_read", ref is not None, True, ctx)
+    if ref is not None:
+        t.check("mol2.write.elements", [a.GetSymbol() for a in ref.GetAtoms()], symbols, ctx)
+        t.check("mol2.write.bond_pairs", _pairs(ref), truth, ctx)
+
+
+def is_explicit_3d(rd) -> bool:
+    """3D coordinates and every hydrogen an explicit atom."""
+    return (rd.GetNumConformers() > 0 and rd.GetConformer().Is3D() and rd.GetNumAtoms() > 1
+            and all(a.GetTotalNumHs() == 0 for a in rd.GetAtoms()))
 
 
 # ----------------------------------------------------------------------------
@@ -658,6 +785,10 @@ def main():
     ap.add_argument("--extra", action="append", default=[], help="extra SDF file (repeatable)")
     ap.add_argument("--rdkit-data", action="store_true",
                     help="add RDKit's bundled NCI first_5K.smi and EGFR/CDK2 ligand SDFs")
+    ap.add_argument("--format-limit", type=int, default=600,
+                    help="molecules (3D, explicit H) used for the MOL2/XYZ/bond-inference comparison")
+    ap.add_argument("--obabel-calls", type=int, default=600,
+                    help="cap on OpenBabel subprocess calls in that comparison")
     ap.add_argument("--check", metavar="BASELINE",
                     help="exit non-zero if agreement is worse than this baseline JSON")
     ap.add_argument("--update-baseline", metavar="BASELINE",
@@ -677,6 +808,8 @@ def main():
                       os.path.join(RDConfig.RDContribDir, "Fastcluster", "testdata", "cdk2.sdf")]
         files = build_corpus(work, args.pdbbind, smiles, args.smiles_limit, extra)
         fps = []
+        format_cases = 0
+        obabel_budget = [args.obabel_calls]
         for path in files:
             try:
                 ours_list = sdfrust.parse_auto_file_multi(str(path))
@@ -691,6 +824,10 @@ def main():
             raw_list = list(Chem.SDMolSupplier(str(path), removeHs=False, sanitize=False))
             for i, (ours, rd) in enumerate(zip(ours_list, rd_list)):
                 compare_molecule(t, path, i, ours, rd, ob, raw_list[i] if i < len(raw_list) else None)
+                if rd is not None and format_cases < args.format_limit and is_explicit_3d(rd):
+                    format_cases += 1
+                    _safe(t, "formats.crash", f"{path.name}#{i}",
+                          lambda: compare_other_formats(t, f"{path.name}#{i}", rd, obabel_budget))
                 if rd is not None and "__noh" not in path.name:
                     try:
                         gen = rdFingerprintGenerator.GetMorganGenerator(radius=2, fpSize=2048)

@@ -9,9 +9,8 @@
 
 use crate::bond::{BondOrder, BondStereo};
 use crate::descriptors::aromaticity::all_aromatic_bonds;
-use crate::descriptors::chirality::{CipPriority, compute_cip_priority};
+use crate::descriptors::chirality::{CipContext, CipPriority, compute_cip_priority};
 use crate::descriptors::rings::sssr;
-use crate::descriptors::valence::all_implicit_hydrogen_counts;
 use crate::graph::AdjacencyList;
 use crate::molecule::Molecule;
 
@@ -57,7 +56,7 @@ pub fn double_bond_stereo(mol: &Molecule) -> Vec<DoubleBondStereo> {
 
     let adj = AdjacencyList::from_molecule(mol);
     let aromatic = all_aromatic_bonds(mol);
-    let implicit_h = all_implicit_hydrogen_counts(mol);
+    let cip = CipContext::new(mol);
     let mut small_ring_bond = vec![false; m];
     for ring in sssr(mol).iter().filter(|r| r.size() < 8) {
         for &b in &ring.bonds {
@@ -89,8 +88,8 @@ pub fn double_bond_stereo(mol: &Molecule) -> Vec<DoubleBondStereo> {
             continue;
         }
         let (Some(s1), Some(s2)) = (
-            ranked_substituent(mol, &adj, &implicit_h, a1, a2),
-            ranked_substituent(mol, &adj, &implicit_h, a2, a1),
+            ranked_substituent(mol, &adj, &cip, a1, a2),
+            ranked_substituent(mol, &adj, &cip, a2, a1),
         ) else {
             continue;
         };
@@ -109,7 +108,7 @@ pub fn double_bond_stereo(mol: &Molecule) -> Vec<DoubleBondStereo> {
 fn ranked_substituent(
     mol: &Molecule,
     adj: &AdjacencyList,
-    implicit_h: &[u8],
+    cip: &CipContext,
     atom: usize,
     partner: usize,
 ) -> Option<usize> {
@@ -118,13 +117,13 @@ fn ranked_substituent(
         .into_iter()
         .filter(|&j| j != partner)
         .collect();
-    let total = others.len() + implicit_h[atom] as usize;
+    let total = others.len() + cip.implicit_h[atom] as usize;
     match (others.len(), total) {
         (1, 1) | (1, 2) => Some(others[0]),
         (2, 2) => {
             let p: Vec<CipPriority> = others
                 .iter()
-                .map(|&j| compute_cip_priority(mol, adj, atom, j))
+                .map(|&j| compute_cip_priority(mol, adj, cip, atom, j))
                 .collect();
             match p[0].cmp(&p[1]) {
                 std::cmp::Ordering::Greater => Some(others[0]),

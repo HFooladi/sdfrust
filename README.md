@@ -24,7 +24,7 @@ A fast, pure-Rust parser for SDF (Structure Data File), MOL2, and XYZ chemical s
 - **ML-Ready Featurization**: OGB GNN features (exact `ogb.utils.features` encoding), ECFP fingerprints bit-identical to RDKit Morgan, Gasteiger charges
 - **Chemical Perception**: SSSR rings, aromaticity, hybridization, conjugation, E/Z and tetrahedral stereo — validated against RDKit
 - **3D GNN Support**: Cutoff-based neighbor lists, bond/dihedral angles for SchNet/DimeNet/GemNet
-- **High Performance**: ~220,000 molecules/sec (4-7x faster than RDKit)
+- **High Performance**: parses SDF about 6x faster than RDKit on real ligands (see [Performance](#performance))
 - **Real-World Validated**: 100% success rate on PDBbind 2024 dataset (27,670 ligand SDF files)
 
 ## Installation
@@ -256,6 +256,12 @@ lowers agreement:
 | Gasteiger charges (\|Δq\| < 0.02) | 100% |
 | ECFP/Morgan bits (radius 2 and 3) | 100% identical |
 | OGB atom and bond features vs `ogb.utils.features` | 100% |
+| MOL2 and XYZ reading/writing vs RDKit and OpenBabel | 100% |
+| Bond inference from coordinates vs the bonds in the file | 99.4% of molecules |
+
+Beyond this comparison the library is covered by property-based tests, four fuzz
+targets, a golden file shared by the Rust and Python APIs, and invariance tests
+(atom order, rigid motion, file format).
 
 See [VALIDATION.md](VALIDATION.md) for the method, how to reproduce it, results on
 PDBbind ligands, and the few places where sdfrust knowingly differs from RDKit and
@@ -366,13 +372,18 @@ write_sdf_auto_file("output.sdf", &mol)?;
 
 ## Performance
 
-The library is designed for high performance:
+Both libraries called from Python on the same 1,999 PDBbind 2024 ligands
+(61 atoms on average), single thread:
 
-| Tool | Throughput | vs sdfrust |
-|------|------------|------------|
-| **sdfrust** | ~220,000 mol/s | baseline |
-| RDKit | ~30,000-50,000 mol/s | 4-7x slower |
-| Pure Python | ~3,000-5,000 mol/s | 40-70x slower |
+| Task | sdfrust (mol/s) | RDKit (mol/s) | sdfrust vs RDKit |
+|---|---|---|---|
+| Parse SDF (RDKit with `sanitize=False`) | 52,400 | 8,700 | 6.0x faster |
+| Parse + rings, aromaticity, hybridization, conjugation (RDKit with `sanitize=True`) | 6,000 | 4,000 | 1.5x faster |
+| OGB atom + bond features (`ogb.utils.features` on RDKit molecules) | 2,200 | 2,150 | the same |
+| ECFP4 / Morgan fingerprint, 2048 bits | 8,500 | 11,400 | 1.3x slower |
+| Gasteiger charges | 8,300 | 22,700 | 2.7x slower |
+
+Method and how to reproduce: [BENCHMARK_RESULTS.md](BENCHMARK_RESULTS.md).
 
 - Streaming parser for memory-efficient processing of large files
 - Minimal allocations during parsing
