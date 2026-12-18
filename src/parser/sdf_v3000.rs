@@ -337,7 +337,12 @@ impl<R: BufRead> SdfV3000Parser<R> {
                             .map(|m| m.round() as u16);
                     }
                     "VAL" => {
-                        valence = value.parse().ok();
+                        // -1 means zero valence, stored as 15 like V2000
+                        valence = if value == "-1" {
+                            Some(15)
+                        } else {
+                            value.parse().ok()
+                        };
                     }
                     "HCOUNT" => {
                         hydrogen_count = value.parse().ok();

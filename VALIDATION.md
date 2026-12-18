@@ -93,6 +93,39 @@ for more; 30,000 cases per property take about 40 seconds in release mode):
 Failing cases are stored in `tests/property_tests.proptest-regressions` and
 replayed first on every later run.
 
+## Consistency
+
+**Golden file.** `tests/golden/features.txt` records every descriptor and
+feature (formula, masses, rings, implicit H, aromaticity, conjugation,
+hybridization, chirality, Gasteiger charges, ECFP bits, OGB atom and bond
+features) of the 31 molecules in the test data. `cargo test` fails on any
+difference, on Linux, Windows and macOS and on the minimum supported Rust
+version, so a change in output is always a visible diff of that file:
+
+```bash
+UPDATE_GOLDEN=1 cargo test --test golden_tests && git diff tests/golden/features.txt
+```
+
+**Rust and Python agree.** `sdfrust-python/tests/test_golden.py` rebuilds the
+same text through the Python bindings and compares it with the same file.
+
+**Representation does not matter.** `tests/invariance_tests.rs` checks, for
+every test molecule under random permutations and motions, that
+
+- renumbering atoms and reordering bonds permutes per-atom and per-bond
+  results and changes nothing else (which atoms are stereocentres included;
+  the CW/CCW label itself is defined by neighbour order, as in RDKit);
+- rotating and translating the coordinates changes nothing, including
+  inferred bonds;
+- mirroring swaps CW and CCW on every stereocentre and changes nothing else;
+- reading the molecule back from V2000, V3000 or MOL2 gives identical results.
+
+**What each format can hold.** SDF V2000 and V3000 round-trip everything
+sdfrust models. MOL2 has no field for formal charges, isotopes, radicals or
+wedge bonds, and expects every hydrogen as an explicit atom; XYZ holds only
+elements and coordinates. Writing to those formats drops what they cannot
+express.
+
 ## Fuzzing
 
 `fuzz/` holds four [cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz)

@@ -31,6 +31,12 @@ fn check(
         Err(e) => panic!("{format}: sdfrust cannot read its own output: {e}\n{text}"),
     };
     assert_eq!(graph(&back), graph(mol), "{format}: graph changed\n{text}");
+    // Implicit hydrogens are part of the molecule too
+    assert_eq!(
+        back.formula(),
+        mol.formula(),
+        "{format}: formula changed\n{text}"
+    );
     let again = write(&back).unwrap_or_else(|e| panic!("{format}: second write failed: {e}"));
     assert_eq!(again, text, "{format}: output is not stable");
 }

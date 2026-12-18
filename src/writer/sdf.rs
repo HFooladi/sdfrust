@@ -137,7 +137,7 @@ pub fn write_sdf<W: Write>(writer: &mut W, molecule: &Molecule) -> Result<()> {
     )?;
 
     // Atom block
-    for atom in &molecule.atoms {
+    for (i, atom) in molecule.atoms.iter().enumerate() {
         // Charge code mapping (reverse of parsing); M  CHG below is authoritative
         let charge_code: u8 = match atom.formal_charge {
             3 => 1,
@@ -155,10 +155,18 @@ pub fn write_sdf<W: Write>(writer: &mut W, molecule: &Molecule) -> Result<()> {
             0
         };
 
+        // hhh and vvv fix the implicit hydrogen count where the default
+        // valence model would not reproduce it
+        let hydrogen_count = atom
+            .hydrogen_count
+            .filter(|h| (1..=5).contains(h))
+            .unwrap_or(0);
+        let valence = crate::descriptors::valence::valence_field(molecule, i).unwrap_or(0);
+
         writeln!(
             writer,
-            "{:10.4}{:10.4}{:10.4} {:3}{:2}{:3}  0  0  0  0  0  0  0  0  0  0",
-            atom.x, atom.y, atom.z, atom.element, mass_diff, charge_code
+            "{:10.4}{:10.4}{:10.4} {:3}{:2}{:3}  0{:3}  0{:3}  0  0  0  0  0  0",
+            atom.x, atom.y, atom.z, atom.element, mass_diff, charge_code, hydrogen_count, valence
         )?;
     }
 
