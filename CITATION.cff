@@ -31,7 +31,7 @@ keywords:
   - rust
   - python
 license: MIT
-version: 0.7.1
+version: 0.8.0
 doi: "10.5281/zenodo.24782368"
 identifiers:
   - type: doi
@@ -40,4 +40,4 @@ identifiers:
   - type: doi
     value: "10.5281/zenodo.24782369"
     description: "Version DOI for sdfrust v0.7.1"
-date-released: "2026-12-03"
+date-released: "2026-12-18"

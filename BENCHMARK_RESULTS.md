@@ -7,7 +7,7 @@ This document contains performance benchmark results for sdfrust, comparing it a
 Measured with `sdfrust-python/benchmarks/speed_vs_rdkit.py`: both libraries are
 called from Python on the same SDF text, single-threaded, best of 5 runs.
 Dataset: 1,999 PDBbind 2024 ligands (61 atoms on average, hydrogens explicit).
-sdfrust 0.7.1, RDKit 2025.09.5, ogb 1.3.6, Python 3.11, AMD EPYC 7713.
+sdfrust 0.8.0, RDKit 2025.09.5, ogb 1.3.6, Python 3.11, AMD EPYC 7713.
 
 | Task | sdfrust (mol/s) | RDKit (mol/s) | sdfrust vs RDKit |
 |---|---|---|---|

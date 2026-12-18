@@ -160,4 +160,4 @@ GitHub Actions: `.github/workflows/rust.yml`. Use `gh run list`, `gh run view <i
 
 ## Roadmap
 
-v0.6.0 released: Phase 11 (ML Features, Tiers 0-4) complete including CIP chirality and bond inference. Next: Phase 11.12 (batch pipeline). See ROADMAP.md.
+v0.8.0 released: Phase 11 (ML Features, Tiers 0-4) complete, plus the verification suite (parity gate, property tests, fuzzing, golden file; see VALIDATION.md). Next: Phase 11.12 (batch pipeline). See ROADMAP.md.
