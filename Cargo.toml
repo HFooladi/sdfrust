@@ -48,7 +48,8 @@ gzip = ["flate2"]
 tempfile = "3.14"
 criterion = { version = "0.5", features = ["html_reports"] }
 rand = "0.8"
-proptest = "1"
+# 1.12 needs Rust 1.88; the MSRV is 1.85
+proptest = ">=1.6, <1.12"
 
 [[bench]]
 name = "sdf_parse_benchmark"
