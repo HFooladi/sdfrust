@@ -147,7 +147,13 @@ pub fn implicit_hydrogen_count(mol: &Molecule, idx: usize) -> u8 {
     if atom.no_implicit {
         return 0;
     }
+    default_implicit_hydrogens(mol, idx)
+}
 
+/// Implicit hydrogens from the valence field or, without one, the valence
+/// model; ignores `Atom::no_implicit` and the hydrogen-count field.
+fn default_implicit_hydrogens(mol: &Molecule, idx: usize) -> u8 {
+    let atom = &mol.atoms[idx];
     let bonds = bond_order_sum_int(mol, idx) as i32;
 
     // An explicit valence from the molfile (vvv field) is bonds + hydrogens
@@ -171,6 +177,24 @@ pub fn implicit_hydrogen_count(mol: &Molecule, idx: usize) -> u8 {
         .find(|&&v| v >= used)
         .map(|&v| (v - used) as u8)
         .unwrap_or(0)
+}
+
+/// The molfile valence field (`vvv` / `VAL=`) a writer must emit so a reader
+/// derives the same implicit hydrogen count: the stored field if there is one,
+/// or the bond-order sum for an atom marked `no_implicit` that the valence
+/// model would otherwise give hydrogens (15 stands for zero valence).
+pub(crate) fn valence_field(mol: &Molecule, idx: usize) -> Option<u8> {
+    let atom = mol.atoms.get(idx)?;
+    if let Some(v) = atom.valence.filter(|&v| v > 0) {
+        return Some(v);
+    }
+    if !atom.no_implicit || default_implicit_hydrogens(mol, idx) == 0 {
+        return None;
+    }
+    match bond_order_sum_int(mol, idx) {
+        0 => Some(15),
+        v => Some(v.min(14)),
+    }
 }
 
 /// Returns the total hydrogen count (implicit + explicit H neighbors) for atom `idx`.

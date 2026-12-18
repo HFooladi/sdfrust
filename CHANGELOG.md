@@ -20,6 +20,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   panics a parser, that everything downstream accepts whatever parses, and
   that V2000, V3000 and MOL2 round trips preserve the molecule.
 - `fuzz/`: four cargo-fuzz targets and a weekly `Fuzz` workflow.
+- `tests/golden/features.txt` with `tests/golden_tests.rs` and
+  `sdfrust-python/tests/test_golden.py`: every descriptor and feature of the
+  test molecules is pinned, and the Python bindings are checked against the
+  same file as the Rust library.
+- `tests/invariance_tests.rs`: results are independent of atom and bond
+  order, rigid motion and file format, and mirroring swaps CW/CCW only.
 
 ### Fixed
 
@@ -64,6 +70,17 @@ Found by the property tests and fuzzing:
   property names or values a reader would split (a `>` in the name, a blank
   line, or a line starting with `>` or `$$$$` in the value). The MOL2 writer
   also rejects bonds to missing atoms, as the SDF writers already did.
+
+Found by the cross-format consistency tests:
+
+- SDF writers did not store the valence field, so atoms without implicit
+  hydrogens (everything read from XYZ or MOL2, and any atom with a valence in
+  its source file) gained hydrogens when written to SDF and read back: water
+  from an XYZ file came back as `H6O`. V2000 now writes `vvv` (and `hhh`) and
+  V3000 writes `VAL=` wherever the default valence model would give a
+  different hydrogen count; other atom lines are unchanged. `VAL=-1` (zero
+  valence) is now read. The V2000 hydrogen-count field is only honoured for
+  its valid values (1–5, meaning H0–H4).
 
 ### Changed
 

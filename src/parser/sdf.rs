@@ -469,7 +469,11 @@ impl<R: BufRead> SdfParser<R> {
         let stereo_parity: Option<u8> = field(39, 42).parse().ok().filter(|&p: &u8| p > 0);
 
         // Hydrogen count
-        let hydrogen_count: Option<u8> = field(42, 45).parse().ok().filter(|&h: &u8| h > 0);
+        // hhh is 1 for H0 up to 5 for H4; anything else is not a hydrogen count
+        let hydrogen_count: Option<u8> = field(42, 45)
+            .parse()
+            .ok()
+            .filter(|h: &u8| (1..=5).contains(h));
 
         // Valence
         let valence: Option<u8> = field(48, 51).parse().ok().filter(|&v: &u8| v > 0);

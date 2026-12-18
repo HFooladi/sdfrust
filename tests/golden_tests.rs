@@ -1,0 +1,238 @@
+//! Golden-file test: every descriptor and feature of every test molecule,
+//! written as text and compared with `tests/golden/features.txt`.
+//!
+//! Any change in output — intended or not — shows up as a diff of that file.
+//! The Python bindings are checked against the same file
+//! (`sdfrust-python/tests/test_golden.py`), so Rust and Python cannot drift
+//! apart either.
+//!
+//! After an intended change, regenerate and review the diff:
+//!
+//! ```bash
+//! UPDATE_GOLDEN=1 cargo test --test golden_tests
+//! git diff tests/golden/features.txt
+//! ```
+
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
+
+use sdfrust::descriptors::{self, chirality, conjugation, hybridization};
+use sdfrust::featurize::ogb;
+use sdfrust::fingerprints::ecfp;
+use sdfrust::{Molecule, parse_auto_file_multi};
+
+const GOLDEN: &str = "tests/golden/features.txt";
+
+/// Directories whose molecule files are covered, relative to the repository root.
+const DIRS: &[&str] = &[
+    "tests/test_data",
+    "tests/test_data/parity",
+    "sdfrust-python/examples/data",
+];
+
+fn molecule_files() -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    for dir in DIRS {
+        let mut found: Vec<PathBuf> = std::fs::read_dir(dir)
+            .unwrap_or_else(|e| panic!("cannot list {dir}: {e}"))
+            .map(|entry| entry.unwrap().path())
+            .filter(|p| {
+                matches!(
+                    p.extension().and_then(|e| e.to_str()),
+                    Some("sdf" | "mol2" | "xyz")
+                )
+            })
+            .collect();
+        found.sort();
+        files.extend(found);
+    }
+    files
+}
+
+fn bits(flags: &[bool]) -> String {
+    flags.iter().map(|&f| if f { '1' } else { '0' }).collect()
+}
+
+fn joined<T: ToString>(items: impl IntoIterator<Item = T>, sep: &str) -> String {
+    items
+        .into_iter()
+        .map(|x| x.to_string())
+        .collect::<Vec<_>>()
+        .join(sep)
+}
+
+fn number(x: f64) -> String {
+    if x.is_nan() {
+        "nan".to_string()
+    } else {
+        format!("{x:.4}")
+    }
+}
+
+fn rows(matrix: &[Vec<i32>]) -> String {
+    joined(matrix.iter().map(|row| joined(row, ",")), ";")
+}
+
+/// The text block for one molecule. `sdfrust-python/tests/test_golden.py`
+/// produces the same block through the Python API; keep the two in step.
+fn describe(file: &Path, index: usize, mol: &Molecule) -> String {
+    let n = mol.atom_count();
+    let mut sizes: Vec<usize> = descriptors::sssr(mol).iter().map(|r| r.size()).collect();
+    sizes.sort_unstable();
+    let mass = |m: Option<f64>| m.map_or("-".to_string(), number);
+
+    let mut out = String::new();
+    let path = file.to_string_lossy().replace('\\', "/");
+    writeln!(out, "## {path}#{index}").unwrap();
+    writeln!(out, "counts {} {}", n, mol.bond_count()).unwrap();
+    writeln!(out, "formula {}", mol.formula()).unwrap();
+    writeln!(
+        out,
+        "mass {} {}",
+        mass(mol.molecular_weight()),
+        mass(mol.exact_mass())
+    )
+    .unwrap();
+    writeln!(
+        out,
+        "rings {} rotatable {} sssr {}",
+        mol.ring_count(),
+        mol.rotatable_bond_count(),
+        joined(sizes, ",")
+    )
+    .unwrap();
+    writeln!(
+        out,
+        "implicit_h {}",
+        joined(
+            (0..n).map(|i| descriptors::implicit_hydrogen_count(mol, i)),
+            " "
+        )
+    )
+    .unwrap();
+    writeln!(
+        out,
+        "aromatic_atoms {}",
+        bits(&descriptors::all_aromatic_atoms(mol))
+    )
+    .unwrap();
+    writeln!(
+        out,
+        "aromatic_bonds {}",
+        bits(&descriptors::all_aromatic_bonds(mol))
+    )
+    .unwrap();
+    writeln!(
+        out,
+        "conjugated {}",
+        bits(&conjugation::all_conjugated_bonds(mol))
+    )
+    .unwrap();
+    writeln!(
+        out,
+        "hybridization {}",
+        joined(
+            hybridization::all_hybridizations(mol)
+                .iter()
+                .map(|h| format!("{h:?}")),
+            " "
+        )
+    )
+    .unwrap();
+    writeln!(
+        out,
+        "chirality {}",
+        joined(
+            chirality::all_chiralities(mol)
+                .iter()
+                .map(|c| format!("{c:?}")),
+            " "
+        )
+    )
+    .unwrap();
+    writeln!(
+        out,
+        "gasteiger {}",
+        joined(
+            descriptors::gasteiger_charges(mol).into_iter().map(number),
+            " "
+        )
+    )
+    .unwrap();
+    writeln!(
+        out,
+        "ecfp4 {}",
+        joined(ecfp::ecfp(mol, 2, 2048).on_bits(), ",")
+    )
+    .unwrap();
+    writeln!(
+        out,
+        "ogb_atoms {}",
+        rows(&ogb::ogb_atom_features(mol).features)
+    )
+    .unwrap();
+    writeln!(
+        out,
+        "ogb_bonds {}",
+        rows(&ogb::ogb_bond_features(mol).features)
+    )
+    .unwrap();
+    out
+}
+
+fn current() -> String {
+    let mut out = String::from(
+        "# Generated by `UPDATE_GOLDEN=1 cargo test --test golden_tests`. Do not edit by hand.\n",
+    );
+    for file in molecule_files() {
+        let mols = parse_auto_file_multi(&file)
+            .unwrap_or_else(|e| panic!("cannot parse {}: {e}", file.display()));
+        for (index, mol) in mols.iter().enumerate() {
+            out.push('\n');
+            out.push_str(&describe(&file, index, mol));
+        }
+    }
+    out
+}
+
+#[test]
+fn features_match_golden_file() {
+    let actual = current();
+    if std::env::var_os("UPDATE_GOLDEN").is_some() {
+        std::fs::write(GOLDEN, &actual).unwrap();
+        return;
+    }
+    let expected = std::fs::read_to_string(GOLDEN)
+        .expect("golden file missing; run with UPDATE_GOLDEN=1")
+        .replace("\r\n", "\n");
+    if actual == expected {
+        return;
+    }
+    // Report the first differing line with its molecule, not the whole file
+    let mut molecule = "";
+    for (a, e) in actual.lines().zip(expected.lines()) {
+        if a.starts_with("## ") {
+            molecule = a;
+        }
+        assert_eq!(
+            a, e,
+            "\noutput changed for {molecule}\n\
+             If intended: UPDATE_GOLDEN=1 cargo test --test golden_tests, then review the diff"
+        );
+    }
+    panic!(
+        "golden file has {} lines, current output has {}",
+        expected.lines().count(),
+        actual.lines().count()
+    );
+}
+
+#[test]
+fn output_is_identical_across_repeated_runs() {
+    // Guards against iteration-order nondeterminism (HashMap/HashSet) leaking
+    // into results.
+    let first = current();
+    for _ in 0..3 {
+        assert_eq!(current(), first);
+    }
+}

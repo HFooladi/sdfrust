@@ -937,3 +937,50 @@ fn huge_declared_v3000_bond_count_is_an_error_not_an_abort() {
     assert!(parse_sdf_v3000_string(&text).is_err());
     assert!(parse_sdf_string(&text).is_err());
 }
+
+// ---------------------------------------------------------------------------
+// Found by the cross-format consistency tests
+// ---------------------------------------------------------------------------
+
+#[test]
+fn atoms_without_implicit_hydrogens_stay_that_way_through_sdf() {
+    // XYZ atoms carry no implicit H. Written to SDF without a valence field,
+    // water read back as H6O (every bondless atom gained hydrogens).
+    let water =
+        parse_xyz_string("3\nwater\nO 0.0 0.0 0.0\nH 0.96 0.0 0.0\nH -0.24 0.93 0.0\n").unwrap();
+    assert_eq!(water.formula(), "H2O");
+    for text in [
+        write_sdf_string(&water).unwrap(),
+        write_sdf_v3000_string(&water).unwrap(),
+    ] {
+        let back = parse_sdf_string(&text).unwrap();
+        assert_eq!(back.formula(), "H2O", "{text}");
+    }
+    // Zero valence is 15 in V2000 and -1 in V3000
+    assert!(write_sdf_string(&water).unwrap().contains(" 15  0"));
+    assert!(write_sdf_v3000_string(&water).unwrap().contains("VAL=-1"));
+}
+
+#[test]
+fn valence_field_is_written_only_where_needed() {
+    // Ordinary molecules keep the plain atom line
+    let aspirin = parse_sdf_string(ASPIRIN).unwrap();
+    let text = write_sdf_string(&aspirin).unwrap();
+    assert!(!text.contains("VAL="));
+    let atom_lines: Vec<&str> = text
+        .lines()
+        .filter(|l| l.len() == 69 && l.as_bytes()[5] == b'.')
+        .collect();
+    assert_eq!(atom_lines.len(), aspirin.atom_count());
+    for line in atom_lines {
+        assert!(line.ends_with("  0  0  0  0  0  0  0  0  0  0"), "{line}");
+    }
+
+    // A valence read from a file is written back
+    let mut mol = carbon_chain(2);
+    mol.atoms[0].valence = Some(1);
+    let back = parse_sdf_string(&write_sdf_string(&mol).unwrap()).unwrap();
+    assert_eq!(back.atoms[0].valence, Some(1));
+    let back = parse_sdf_v3000_string(&write_sdf_v3000_string(&mol).unwrap()).unwrap();
+    assert_eq!(back.atoms[0].valence, Some(1));
+}

@@ -73,10 +73,11 @@ pub fn write_sdf_v3000<W: Write>(writer: &mut W, molecule: &Molecule) -> Result<
             extras.push_str(&format!(" MASS={}", mass));
         }
 
-        if let Some(val) = atom.valence {
-            if val > 0 {
-                extras.push_str(&format!(" VAL={}", val));
-            }
+        // VAL=-1 is the V3000 spelling of zero valence (15 in V2000)
+        match crate::descriptors::valence::valence_field(molecule, i) {
+            Some(15) => extras.push_str(" VAL=-1"),
+            Some(val) => extras.push_str(&format!(" VAL={}", val)),
+            None => {}
         }
 
         if let Some(hcount) = atom.hydrogen_count {
