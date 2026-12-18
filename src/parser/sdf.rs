@@ -442,6 +442,12 @@ impl<R: BufRead> SdfParser<R> {
             .map_err(|_| SdfError::InvalidCoordinate(line[20..30].to_string()))?;
 
         let element = field(31, 34).to_string();
+        if !crate::atom::is_atom_symbol(&element) {
+            return Err(SdfError::Parse {
+                line: self.line_number,
+                message: format!("Invalid atom symbol {:?}", element),
+            });
+        }
 
         // Parse optional fields
         let mass_difference: i8 = field(34, 36).parse().unwrap_or(0);

@@ -9,7 +9,8 @@ use sdfrust::featurize::ogb;
 use sdfrust::{
     Atom, Bond, BondOrder, Molecule, SdfError, SdfIterator, parse_auto_string_multi,
     parse_mol2_string, parse_sdf_string, parse_sdf_string_multi, parse_sdf_v3000_string,
-    parse_xyz_string, write_sdf_auto_string, write_sdf_string, write_sdf_v3000_string,
+    parse_xyz_string, write_mol2_string, write_sdf_auto_string, write_sdf_string,
+    write_sdf_v3000_string,
 };
 
 const V3000_BENZENE: &str = include_str!("test_data/v3000_benzene.sdf");
@@ -818,4 +819,121 @@ fn protonated_nitrogen_and_sulfoxide_can_be_stereocenters() {
     sulfoxide.bonds.push(Bond::new(0, 3, BondOrder::Single));
     sulfoxide.bonds.push(Bond::new(3, 4, BondOrder::Single));
     assert_ne!(all_chiralities(&sulfoxide)[0], ChiralTag::Unspecified);
+}
+
+// ---------------------------------------------------------------------------
+// Found by property tests and fuzzing
+// ---------------------------------------------------------------------------
+
+#[test]
+fn ring_count_of_ring_plus_isolated_atom_does_not_overflow() {
+    // 3 bonds, 4 atoms, 2 components: E - V underflows before adding C
+    let mut mol = carbon_chain(3);
+    mol.bonds.push(Bond::new(2, 0, BondOrder::Single));
+    mol.atoms.push(Atom::new(3, "C", 9.0, 9.0, 9.0));
+    assert_eq!(mol.ring_count(), 1);
+}
+
+#[test]
+fn atom_symbol_with_control_characters_is_rejected() {
+    let block = methane_block("bad").replace(" C   0", " C\0\0 0");
+    assert!(block.contains('\0'), "fixture must carry the bad symbol");
+    assert!(parse_sdf_string(&block).is_err());
+}
+
+#[test]
+fn writers_reject_symbols_that_would_corrupt_the_record() {
+    for bad in ["", "C l", "C\n", "H\0"] {
+        let mut mol = carbon_chain(2);
+        mol.atoms[0].element = bad.to_string();
+        assert!(write_sdf_string(&mol).is_err(), "V2000 wrote {bad:?}");
+        assert!(write_sdf_v3000_string(&mol).is_err(), "V3000 wrote {bad:?}");
+        assert!(write_mol2_string(&mol).is_err(), "MOL2 wrote {bad:?}");
+    }
+}
+
+#[test]
+fn writers_reject_multi_line_names() {
+    let mut mol = carbon_chain(2);
+    mol.name = "two\nlines".to_string();
+    assert!(write_sdf_string(&mol).is_err());
+    assert!(write_sdf_v3000_string(&mol).is_err());
+    assert!(write_mol2_string(&mol).is_err());
+}
+
+#[test]
+fn writer_rejects_property_values_a_reader_would_split() {
+    for bad in ["a\n\nb", "> <OTHER>", "x\n$$$$", "line\r\n"] {
+        let mut mol = carbon_chain(2);
+        mol.set_property("KEY", bad);
+        assert!(write_sdf_string(&mol).is_err(), "wrote value {bad:?}");
+    }
+    let mut mol = carbon_chain(2);
+    mol.set_property("A>B", "1");
+    assert!(write_sdf_string(&mol).is_err());
+
+    // Ordinary multi-line and empty values are fine and survive
+    let mut mol = carbon_chain(2);
+    mol.set_property("NOTE", "first\nsecond");
+    mol.set_property("EMPTY", "");
+    let back = parse_sdf_string(&write_sdf_string(&mol).unwrap()).unwrap();
+    assert_eq!(back.get_property("NOTE"), Some("first\nsecond"));
+    assert_eq!(back.get_property("EMPTY"), Some(""));
+}
+
+#[test]
+fn mol2_writer_keeps_partial_charges_and_drops_nothing_on_rewrite() {
+    let mut mol = carbon_chain(2);
+    mol.atoms[0].partial_charge = Some(-0.25);
+    mol.atoms[1].partial_charge = Some(0.25);
+    let text = write_mol2_string(&mol).unwrap();
+    assert!(text.contains("USER_CHARGES"));
+    let back = parse_mol2_string(&text).unwrap();
+    assert_eq!(back.atoms[0].partial_charge, Some(-0.25));
+    assert_eq!(back.atoms[1].partial_charge, Some(0.25));
+    assert_eq!(write_mol2_string(&back).unwrap(), text);
+
+    // Without partial charges the column is zero, whatever the formal charge
+    let mut ion = carbon_chain(1);
+    ion.atoms[0].formal_charge = 1;
+    let text = write_mol2_string(&ion).unwrap();
+    assert!(text.contains("NO_CHARGES"));
+    assert!(text.contains("0.0000\n"));
+    assert!(!text.contains("1.0000"));
+}
+
+#[test]
+fn v3000_writer_omits_stereogroups_without_atoms() {
+    use sdfrust::{StereoGroup, StereoGroupType};
+    let mut mol = carbon_chain(2);
+    mol.stereogroups
+        .push(StereoGroup::new(StereoGroupType::Or, 1, vec![]));
+    let text = write_sdf_v3000_string(&mol).unwrap();
+    assert!(!text.contains("COLLECTION"), "{text}");
+    let back = parse_sdf_v3000_string(&text).unwrap();
+    assert_eq!(write_sdf_v3000_string(&back).unwrap(), text);
+}
+
+#[test]
+fn v3000_enhanced_stereo_survives_write_and_read() {
+    use sdfrust::{StereoGroup, StereoGroupType};
+    let mut mol = carbon_chain(4);
+    mol.stereogroups.push(StereoGroup::absolute(vec![0]));
+    mol.stereogroups
+        .push(StereoGroup::new(StereoGroupType::Or, 2, vec![1, 2]));
+    mol.stereogroups
+        .push(StereoGroup::new(StereoGroupType::And, 1, vec![3]));
+    let text = write_sdf_v3000_string(&mol).unwrap();
+    let back = parse_sdf_v3000_string(&text).unwrap();
+    assert_eq!(back.stereogroups, mol.stereogroups);
+    assert_eq!(write_sdf_v3000_string(&back).unwrap(), text);
+}
+
+#[test]
+fn huge_declared_v3000_bond_count_is_an_error_not_an_abort() {
+    // The bond block used to pre-allocate whatever COUNTS declared
+    let text = V3000_BENZENE.replace("COUNTS 6 6", "COUNTS 6 3200000000000000000");
+    assert_ne!(text, V3000_BENZENE, "fixture must declare the huge count");
+    assert!(parse_sdf_v3000_string(&text).is_err());
+    assert!(parse_sdf_string(&text).is_err());
 }

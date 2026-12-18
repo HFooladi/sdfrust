@@ -41,11 +41,7 @@ pub fn ring_count(mol: &Molecule) -> usize {
 
     // Euler formula for cyclomatic number: E - V + C
     // where E = edges (bonds), V = vertices (atoms), C = connected components
-    if num_bonds + num_components > num_atoms {
-        num_bonds - num_atoms + num_components
-    } else {
-        0
-    }
+    (num_bonds + num_components).saturating_sub(num_atoms)
 }
 
 /// Get ring membership for all atoms.

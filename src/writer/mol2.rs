@@ -115,6 +115,9 @@ fn infer_sybyl_type(mol: &Molecule, atom_index: usize) -> String {
 
 /// Writes a molecule to MOL2 format.
 pub fn write_mol2<W: Write>(writer: &mut W, molecule: &Molecule) -> Result<()> {
+    crate::writer::sdf::validate_atom_references(molecule)?;
+    crate::writer::sdf::validate_text_fields(molecule)?;
+
     // @<TRIPOS>MOLECULE section
     writeln!(writer, "@<TRIPOS>MOLECULE")?;
     writeln!(
@@ -133,7 +136,17 @@ pub fn write_mol2<W: Write>(writer: &mut W, molecule: &Molecule) -> Result<()> {
         molecule.bond_count()
     )?;
     writeln!(writer, "SMALL")?;
-    writeln!(writer, "NO_CHARGES")?;
+    // The charge column holds partial charges; MOL2 has no formal-charge field
+    let has_charges = molecule.atoms.iter().any(|a| a.partial_charge.is_some());
+    writeln!(
+        writer,
+        "{}",
+        if has_charges {
+            "USER_CHARGES"
+        } else {
+            "NO_CHARGES"
+        }
+    )?;
     writeln!(writer)?;
 
     // @<TRIPOS>ATOM section
@@ -144,15 +157,15 @@ pub fn write_mol2<W: Write>(writer: &mut W, molecule: &Molecule) -> Result<()> {
         writeln!(
             writer,
             "{:>7} {:<4} {:>10.4} {:>10.4} {:>10.4} {:<6} {:>3} {:<4} {:>8.4}",
-            i + 1,                     // atom_id (1-based)
-            atom_name,                 // atom_name
-            atom.x,                    // x coordinate
-            atom.y,                    // y coordinate
-            atom.z,                    // z coordinate
-            atom_type,                 // SYBYL atom type
-            1,                         // subst_id
-            "MOL",                     // subst_name
-            atom.formal_charge as f64  // charge (as float)
+            i + 1,                              // atom_id (1-based)
+            atom_name,                          // atom_name
+            atom.x,                             // x coordinate
+            atom.y,                             // y coordinate
+            atom.z,                             // z coordinate
+            atom_type,                          // SYBYL atom type
+            1,                                  // subst_id
+            "MOL",                              // subst_name
+            atom.partial_charge.unwrap_or(0.0)  // partial charge
         )?;
     }
 

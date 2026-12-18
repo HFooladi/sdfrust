@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `VALIDATION.md`: what is compared against which toolkit, how to reproduce
   it, and the known differences from RDKit and OpenBabel.
 - `tests/rdkit_parity_tests.rs`: RDKit-generated fixtures for the fixes below.
+- `tests/property_tests.rs`: property-based tests (proptest) that no input
+  panics a parser, that everything downstream accepts whatever parses, and
+  that V2000, V3000 and MOL2 round trips preserve the molecule.
+- `fuzz/`: four cargo-fuzz targets and a weekly `Fuzz` workflow.
 
 ### Fixed
 
@@ -36,6 +40,30 @@ On 2,140 PDBbind ligands chiral-tag disagreements fell from 100 to 1.
 - Conjugation/hybridization: a double bond whose other end cannot conjugate
   (for example `C=[S+]`) no longer conjugates the neighbouring single bonds,
   and hypervalent neutral atoms are not conjugation candidates.
+
+Found by the property tests and fuzzing:
+
+- `ring_count` panicked with an integer overflow on a ring plus a
+  disconnected atom (fewer bonds than atoms).
+- MOL2 writer dropped partial charges: it wrote the formal charge into the
+  charge column under a `NO_CHARGES` header. It now writes
+  `Atom::partial_charge` under `USER_CHARGES` (zeros under `NO_CHARGES` when
+  no atom has one). MOL2 has no formal-charge field.
+- SDF parsers accepted atom symbols containing control characters, which the
+  V3000 writer then emitted as an unreadable file. Symbols must now be
+  non-empty printable ASCII without spaces.
+- V3000 parser aborted the process on a `COUNTS` line declaring a huge bond
+  count (it pre-allocated that many bonds). The allocation is now capped, as
+  it already was for atoms.
+- V3000 enhanced stereochemistry did not survive sdfrust's own writer: stereo
+  groups are written as `MDLV30/STEABS`, `STERELn` and `STERACn` collections
+  but were only read from a `STEREO` block. The parser now reads them from
+  the `COLLECTION` block too, and the writer skips groups without atoms.
+- Writers return `SdfError::Unwritable` instead of producing a corrupt record
+  for atom symbols with whitespace, names or comments with line breaks, and
+  property names or values a reader would split (a `>` in the name, a blank
+  line, or a line starting with `>` or `$$$$` in the value). The MOL2 writer
+  also rejects bonds to missing atoms, as the SDF writers already did.
 
 ### Changed
 

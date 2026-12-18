@@ -15,6 +15,7 @@ use crate::stereogroup::StereoGroupType;
 /// Writes a molecule to SDF V3000 format.
 pub fn write_sdf_v3000<W: Write>(writer: &mut W, molecule: &Molecule) -> Result<()> {
     crate::writer::sdf::validate_atom_references(molecule)?;
+    crate::writer::sdf::validate_text_fields(molecule)?;
 
     // Line 1: Molecule name
     writeln!(writer, "{}", molecule.name)?;
@@ -190,25 +191,28 @@ pub fn write_sdf_v3000<W: Write>(writer: &mut W, molecule: &Molecule) -> Result<
     }
 
     // Enhanced stereochemistry (COLLECTION block)
-    if !molecule.stereogroups.is_empty() {
+    // A group without atoms says nothing and is dropped by readers, so it
+    // is not written.
+    let stereogroups: Vec<_> = molecule
+        .stereogroups
+        .iter()
+        .filter(|sg| !sg.atoms.is_empty())
+        .collect();
+    if !stereogroups.is_empty() {
         writeln!(writer, "M  V30 BEGIN COLLECTION")?;
-        for sg in &molecule.stereogroups {
+        for sg in stereogroups {
             let type_str = match sg.group_type {
                 StereoGroupType::Absolute => "MDLV30/STEABS".to_string(),
                 StereoGroupType::Or => format!("MDLV30/STEREL{}", sg.group_number),
                 StereoGroupType::And => format!("MDLV30/STERAC{}", sg.group_number),
             };
 
-            let mut line = format!("M  V30 {}", type_str);
-
-            if !sg.atoms.is_empty() {
-                line.push_str(&format!(" ATOMS=({}", sg.atoms.len()));
-                for &idx in &sg.atoms {
-                    let atom_id = molecule.atoms[idx].v3000_id.unwrap_or((idx + 1) as u32);
-                    line.push_str(&format!(" {}", atom_id));
-                }
-                line.push(')');
+            let mut line = format!("M  V30 {} ATOMS=({}", type_str, sg.atoms.len());
+            for &idx in &sg.atoms {
+                let atom_id = molecule.atoms[idx].v3000_id.unwrap_or((idx + 1) as u32);
+                line.push_str(&format!(" {}", atom_id));
             }
+            line.push(')');
 
             writeln!(writer, "{}", line)?;
         }
