@@ -58,6 +58,13 @@ pub struct Atom {
     pub radical: Option<u8>,
 }
 
+/// Whether `symbol` can stand in an atom block: non-empty, printable ASCII,
+/// no whitespace. Covers element symbols and query/pseudo atoms (`R#`, `*`,
+/// `LP`) while rejecting text that would break the surrounding record.
+pub(crate) fn is_atom_symbol(symbol: &str) -> bool {
+    !symbol.is_empty() && symbol.chars().all(|c| c.is_ascii_graphic())
+}
+
 impl Atom {
     /// Creates a new atom with the given element and coordinates.
     pub fn new(index: usize, element: &str, x: f64, y: f64, z: f64) -> Self {

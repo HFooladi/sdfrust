@@ -1,0 +1,43 @@
+[package]
+name = "sdfrust-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+sdfrust = { path = "..", features = ["geometry"] }
+
+# Keep this crate out of the parent workspace
+[workspace]
+
+[[bin]]
+name = "parse"
+path = "fuzz_targets/parse.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "iterate"
+path = "fuzz_targets/iterate.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "perceive"
+path = "fuzz_targets/perceive.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "roundtrip"
+path = "fuzz_targets/roundtrip.rs"
+test = false
+doc = false
+bench = false

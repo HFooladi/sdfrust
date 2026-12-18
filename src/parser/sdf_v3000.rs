@@ -150,8 +150,10 @@ impl<R: BufRead> SdfV3000Parser<R> {
                 sgroups = self.parse_sgroup_block(&id_to_index)?;
             } else if line.starts_with("BEGIN COLLECTION") {
                 collections = self.parse_collection_block(&id_to_index)?;
+                // Enhanced stereochemistry is stored as MDLV30/STE* collections
+                stereogroups.extend(collections.iter().filter_map(stereogroup_from_collection));
             } else if line.starts_with("BEGIN STEREO") {
-                stereogroups = self.parse_stereo_block(&id_to_index)?;
+                stereogroups.extend(self.parse_stereo_block(&id_to_index)?);
             }
             // Skip other blocks we don't handle
         }
@@ -272,6 +274,12 @@ impl<R: BufRead> SdfV3000Parser<R> {
             })?;
 
         let element = parts[1].to_string();
+        if !crate::atom::is_atom_symbol(&element) {
+            return Err(SdfError::InvalidV3000AtomLine {
+                line: self.line_number,
+                message: format!("Invalid atom symbol {:?}", element),
+            });
+        }
 
         let x: f64 = parts[2]
             .parse()
@@ -396,7 +404,7 @@ impl<R: BufRead> SdfV3000Parser<R> {
             )));
         }
 
-        let mut bonds = Vec::with_capacity(count);
+        let mut bonds = Vec::with_capacity(count.min(super::sdf::MAX_PREALLOC));
 
         for i in 0..count {
             let bond_line = self.read_v30_line()?.ok_or(SdfError::BondCountMismatch {
@@ -646,6 +654,9 @@ impl<R: BufRead> SdfV3000Parser<R> {
             };
 
         let mut collection = Collection::new(coll_type, *current_id);
+        // Keep the collection name (e.g. `MDLV30/STEREL1`): it carries the
+        // stereo group type and number.
+        collection.label = line.split_whitespace().next().map(str::to_string);
 
         // Parse ATOMS=(n a1 a2...)
         if let Some(start) = line.find("ATOMS=(") {
@@ -827,6 +838,28 @@ impl<R: BufRead> SdfV3000Parser<R> {
 
 /// Type alias for molecule header info: (name, program_line, comment)
 type MolHeader = (String, Option<String>, Option<String>);
+
+/// The stereo group a `MDLV30/STEABS`, `MDLV30/STERELn` or `MDLV30/STERACn`
+/// collection describes, if it is one and lists any atoms.
+fn stereogroup_from_collection(collection: &Collection) -> Option<StereoGroup> {
+    let name = collection.label.as_deref()?.strip_prefix("MDLV30/")?;
+    let number = |digits: &str| digits.parse::<u32>().unwrap_or(1);
+    let (group_type, group_number) = if name == "STEABS" {
+        (StereoGroupType::Absolute, 0)
+    } else if let Some(n) = name.strip_prefix("STEREL") {
+        (StereoGroupType::Or, number(n))
+    } else {
+        (StereoGroupType::And, number(name.strip_prefix("STERAC")?))
+    };
+    if collection.atoms.is_empty() {
+        return None;
+    }
+    Some(StereoGroup::new(
+        group_type,
+        group_number,
+        collection.atoms.clone(),
+    ))
+}
 
 /// Iterator over molecules in a V3000 SDF file.
 pub struct SdfV3000Iterator<R> {

@@ -76,6 +76,41 @@ python benchmarks/compare_tools.py --rdkit-data --update-baseline benchmarks/par
 Cases that once disagreed are also pinned as plain Rust tests in
 `tests/rdkit_parity_tests.rs`, so `cargo test` catches them without Python.
 
+## Property-based tests
+
+`tests/property_tests.rs` states invariants that must hold for any input and
+checks each on 512 generated cases per `cargo test` run (set `PROPTEST_CASES`
+for more; 30,000 cases per property take about 40 seconds in release mode):
+
+| Property | Inputs |
+|---|---|
+| No parser panics; each returns `Ok` or `Err` | arbitrary Unicode, arbitrary bytes, random lines, format vocabulary, and valid files with 1–6 random edits |
+| Every descriptor, featurizer, fingerprint and writer accepts whatever a parser accepts | the same inputs, plus random molecules |
+| Write then read gives the same molecule (name, elements, coordinates, charges, bonds, properties) | random molecules through V2000, V3000 and MOL2 |
+| Writing what was read reproduces the text exactly | the same |
+| V2000 and V3000 copies of a molecule get identical formula, rings, aromaticity, hybridization, chirality and ECFP bits | random molecules |
+
+Failing cases are stored in `tests/property_tests.proptest-regressions` and
+replayed first on every later run.
+
+## Fuzzing
+
+`fuzz/` holds four [cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz)
+targets (`parse`, `iterate`, `perceive`, `roundtrip`) that use coverage
+feedback to reach parser states random generation does not. The `Fuzz`
+workflow runs each for five minutes every week and keeps its corpus between
+runs; see [`fuzz/README.md`](fuzz/README.md) to run them locally.
+
+Every defect found this way is fixed and pinned in `tests/regression_tests.rs`.
+
+## Real-world corpus
+
+All 27,670 ligand SDF files of PDBbind 2024 parse without error:
+
+```bash
+PDBBIND_2024_DIR=/path/to/PDBbind_2024 cargo test --release pdbbind_benchmark -- --ignored --nocapture
+```
+
 ## Known differences
 
 ### From RDKit

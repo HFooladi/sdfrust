@@ -7,6 +7,36 @@ use crate::molecule::Molecule;
 /// Largest absolute coordinate that fits the V2000 `%10.4f` fields.
 const V2000_MAX_COORD: f64 = 9999.9999;
 
+/// Checks that the header lines and atom symbols can be written without
+/// corrupting the record: one line each, symbols without whitespace.
+pub(crate) fn validate_text_fields(molecule: &Molecule) -> Result<()> {
+    let single_line = |what: &str, text: &str| {
+        if text.contains(['\n', '\r']) {
+            Err(SdfError::Unwritable(format!(
+                "{what} contains a line break"
+            )))
+        } else {
+            Ok(())
+        }
+    };
+    single_line("molecule name", &molecule.name)?;
+    single_line(
+        "program line",
+        molecule.program_line.as_deref().unwrap_or(""),
+    )?;
+    single_line("comment", molecule.comment.as_deref().unwrap_or(""))?;
+    for (i, atom) in molecule.atoms.iter().enumerate() {
+        if !crate::atom::is_atom_symbol(&atom.element) {
+            return Err(SdfError::Unwritable(format!(
+                "atom {} has an invalid symbol {:?}",
+                i + 1,
+                atom.element
+            )));
+        }
+    }
+    Ok(())
+}
+
 /// Checks that every bond (and stereo/sgroup reference) points at an existing atom.
 pub(crate) fn validate_atom_references(molecule: &Molecule) -> Result<()> {
     let n = molecule.atom_count();
@@ -79,6 +109,7 @@ pub fn write_sdf<W: Write>(writer: &mut W, molecule: &Molecule) -> Result<()> {
         return Err(SdfError::Unwritable(reason));
     }
     validate_atom_references(molecule)?;
+    validate_text_fields(molecule)?;
 
     // Line 1: Molecule name
     writeln!(writer, "{}", molecule.name)?;
@@ -206,6 +237,21 @@ pub(crate) fn write_data_items<W: Write>(writer: &mut W, molecule: &Molecule) ->
     let mut items: Vec<_> = molecule.properties.iter().collect();
     items.sort_by(|a, b| a.0.cmp(b.0));
     for (key, value) in items {
+        // A reader ends a value at the first blank line and starts a new item
+        // at a line beginning with '>', so such values cannot be stored.
+        if key.contains(['>', '\n', '\r']) {
+            return Err(SdfError::Unwritable(format!(
+                "property name {key:?} contains '>' or a line break"
+            )));
+        }
+        let breaks_record = |line: &str| {
+            line.trim().is_empty() || line.starts_with('>') || line.starts_with("$$$$")
+        };
+        if value.contains('\r') || (!value.is_empty() && value.split('\n').any(breaks_record)) {
+            return Err(SdfError::Unwritable(format!(
+                "value of property {key:?} has a blank line, or a line starting with '>' or '$$$$'"
+            )));
+        }
         writeln!(writer, "> <{}>", key)?;
         writeln!(writer, "{}", value)?;
         writeln!(writer)?;
