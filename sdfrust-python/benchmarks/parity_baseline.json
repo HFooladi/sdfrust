@@ -1,0 +1,205 @@
+{
+ "edge_checks": [
+  "V3000 via parse_sdf_string gives atoms (or error), not empty",
+  "Mixed V2000+V3000 file parses both records",
+  "Trailing blank line after $$$$",
+  "Iterator recovers after malformed record",
+  "Non-ASCII junk raises an error, not a panic",
+  "Huge V3000 count raises an error, not an abort",
+  "MOL2 'am' bond is single, not aromatic",
+  "MOL2 partial charges not rounded into formal charges",
+  "Charges +1 and +4 survive write -> RDKit read",
+  "M ISO 13 round-trips (RDKit -> sdfrust -> RDKit)",
+  "M ISO 235 round-trips",
+  "M RAD doublet round-trips",
+  "V2000 writer with 1000 atoms errors or writes valid file",
+  "ecfp(n_bits=0) raises a clean error",
+  "add_bond with out-of-range index raises",
+  "Multi-member gzip reads all members",
+  "Property output is deterministic"
+ ],
+ "features": {
+  "atom.aromatic": {
+   "disagree": 0,
+   "total": 113318
+  },
+  "atom.chiral_tag": {
+   "disagree": 0,
+   "total": 113318
+  },
+  "atom.hybridization": {
+   "disagree": 0,
+   "total": 113318
+  },
+  "atom.implicit_h": {
+   "disagree": 0,
+   "total": 113318
+  },
+  "atom.in_ring": {
+   "disagree": 0,
+   "total": 113318
+  },
+  "atom.total_degree": {
+   "disagree": 0,
+   "total": 113318
+  },
+  "bond.aromatic": {
+   "disagree": 0,
+   "total": 115958
+  },
+  "bond.conjugated": {
+   "disagree": 0,
+   "total": 115958
+  },
+  "bond.in_ring": {
+   "disagree": 0,
+   "total": 115958
+  },
+  "charge.gasteiger_vs_openbabel": {
+   "disagree": 495,
+   "total": 1794
+  },
+  "charge.gasteiger_vs_rdkit": {
+   "disagree": 0,
+   "total": 106524
+  },
+  "desc.exact_mass": {
+   "disagree": 0,
+   "total": 4553
+  },
+  "desc.formula": {
+   "disagree": 0,
+   "total": 4553
+  },
+  "desc.molecular_weight": {
+   "disagree": 0,
+   "total": 4553
+  },
+  "desc.ring_count": {
+   "disagree": 0,
+   "total": 4553
+  },
+  "desc.rotatable_bonds": {
+   "disagree": 0,
+   "total": 4553
+  },
+  "desc.sssr_sizes": {
+   "disagree": 0,
+   "total": 4553
+  },
+  "ecfp.morgan_bits_r2": {
+   "disagree": 0,
+   "total": 4553
+  },
+  "ecfp.morgan_bits_r3": {
+   "disagree": 0,
+   "total": 4553
+  },
+  "ogb.atom.aromatic": {
+   "disagree": 0,
+   "total": 113318
+  },
+  "ogb.atom.atomic_num": {
+   "disagree": 0,
+   "total": 113318
+  },
+  "ogb.atom.chirality": {
+   "disagree": 0,
+   "total": 113318
+  },
+  "ogb.atom.degree": {
+   "disagree": 0,
+   "total": 113318
+  },
+  "ogb.atom.formal_charge": {
+   "disagree": 0,
+   "total": 113318
+  },
+  "ogb.atom.hybridization": {
+   "disagree": 0,
+   "total": 113318
+  },
+  "ogb.atom.in_ring": {
+   "disagree": 0,
+   "total": 113318
+  },
+  "ogb.atom.num_h": {
+   "disagree": 0,
+   "total": 113318
+  },
+  "ogb.atom.radical_e": {
+   "disagree": 0,
+   "total": 113318
+  },
+  "ogb.bond.bond_type": {
+   "disagree": 0,
+   "total": 115958
+  },
+  "ogb.bond.conjugated": {
+   "disagree": 0,
+   "total": 115958
+  },
+  "ogb.bond.stereo": {
+   "disagree": 0,
+   "total": 115958
+  },
+  "openbabel.formula": {
+   "disagree": 7,
+   "total": 135
+  },
+  "openbabel.molecular_weight": {
+   "disagree": 0,
+   "total": 135
+  },
+  "parse.atom_count": {
+   "disagree": 0,
+   "total": 4553
+  },
+  "parse.bond_count": {
+   "disagree": 0,
+   "total": 4553
+  },
+  "parse.formal_charges": {
+   "disagree": 0,
+   "total": 4553
+  },
+  "parse.isotopes": {
+   "disagree": 0,
+   "total": 4553
+  },
+  "parse.radical_electrons": {
+   "disagree": 0,
+   "total": 4553
+  },
+  "parse.record_count": {
+   "disagree": 0,
+   "total": 140
+  },
+  "roundtrip.atom_count": {
+   "disagree": 0,
+   "total": 4553
+  },
+  "roundtrip.bond_orders": {
+   "disagree": 0,
+   "total": 4553
+  },
+  "roundtrip.formal_charges": {
+   "disagree": 0,
+   "total": 4553
+  },
+  "roundtrip.isotopes": {
+   "disagree": 0,
+   "total": 4553
+  },
+  "roundtrip.radicals": {
+   "disagree": 0,
+   "total": 4553
+  }
+ },
+ "files": 140,
+ "references": {
+  "ogb": true,
+  "openbabel": true,
+  "rdkit": "2025.09.5"
+ }
+}

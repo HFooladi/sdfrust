@@ -244,19 +244,22 @@ sdfrust provides chemical perception and featurization for molecular ML — comp
 
 Every feature is compared with RDKit 2025.09 and the `ogb` package on 4,553 molecules
 (NCI first 5k plus EGFR/CDK2 ligands, heavy-atom-only and explicit-H; 113k atoms)
-by `sdfrust-python/benchmarks/compare_tools.py`:
+by `sdfrust-python/benchmarks/compare_tools.py`, and CI fails any pull request that
+lowers agreement:
 
 | Feature | Agreement with RDKit |
 |---|---|
 | Molecular weight, exact mass, formula, implicit H | 100% |
 | Aromaticity (atoms and bonds), ring membership, SSSR sizes | 100% |
-| Hybridization, conjugation | >99.99% |
+| Hybridization, conjugation, chiral tags | 100% |
 | Rotatable bonds (RDKit default/strict) | 100% |
 | Gasteiger charges (\|Δq\| < 0.02) | 100% |
 | ECFP/Morgan bits (radius 2 and 3) | 100% identical |
-| OGB atom and bond features vs `ogb.utils.features` | >99.9% (residual: non-stereogenic cage bridgeheads RDKit tags from 3D) |
+| OGB atom and bond features vs `ogb.utils.features` | 100% |
 
-The latest report is in `sdfrust-python/benchmarks/reports/`.
+See [VALIDATION.md](VALIDATION.md) for the method, how to reproduce it, results on
+PDBbind ligands, and the few places where sdfrust knowingly differs from RDKit and
+OpenBabel.
 
 ### OGB GNN Featurization
 

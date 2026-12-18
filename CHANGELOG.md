@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `compare_tools.py --check BASELINE` / `--update-baseline BASELINE`: the
+  differential comparison is now a gate. The new CI job `Parity with RDKit,
+  OpenBabel and ogb` fails a pull request if any feature agrees with its
+  reference less often than `sdfrust-python/benchmarks/parity_baseline.json`.
+- `VALIDATION.md`: what is compared against which toolkit, how to reproduce
+  it, and the known differences from RDKit and OpenBabel.
+- `tests/rdkit_parity_tests.rs`: RDKit-generated fixtures for the fixes below.
+
+### Fixed
+
+Agreement with RDKit 2025.09.5 is now exact on the 4,553-molecule corpus
+(previously 26 chiral tags, 4 hybridizations and 8 conjugated bonds differed).
+On 2,140 PDBbind ligands chiral-tag disagreements fell from 100 to 1.
+
+- Chirality: atoms that carry ring stereochemistry (cis/trans
+  1,4-disubstituted rings, cage bridgeheads) keep their CW/CCW tag, as in
+  RDKit, instead of being reported `Unspecified`.
+- Chirality: the 3D tag uses RDKit's rule (triple product of the first three
+  neighbour vectors, 0.1 Å³ planarity tolerance), which changes the tag on
+  some distorted geometries.
+- Chirality: a CH2 written with one explicit and one implicit hydrogen is no
+  longer a stereocentre.
+- Chirality: substituents that first differ more than 8 bonds from the centre
+  are now told apart.
+- Conjugation/hybridization: a double bond whose other end cannot conjugate
+  (for example `C=[S+]`) no longer conjugates the neighbouring single bonds,
+  and hypervalent neutral atoms are not conjugation candidates.
+
 ### Changed
 
 - README banner image (`assets/sdfrust_banner.png`), also shown on the PyPI

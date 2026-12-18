@@ -6,6 +6,12 @@ same input files and reports per-feature agreement plus the disagreeing rows.
 
 Usage:
     python benchmarks/compare_tools.py [--out DIR] [--label NAME] [--pdbbind N]
+    python benchmarks/compare_tools.py --rdkit-data --check benchmarks/parity_baseline.json
+
+``--check`` turns the comparison into a gate: it exits non-zero if any feature
+disagrees with its reference more often than the committed baseline allows, if
+an edge-case check fails, or if a feature disappeared. ``--update-baseline``
+rewrites the baseline after an intended change.
 
 Requires: rdkit, ogb (``pip install --no-deps ogb``), optionally the ``obabel`` CLI.
 Writes ``<out>/<label>.md`` and ``<out>/<label>.json``.
@@ -581,6 +587,62 @@ def _iter_count(workdir, text):
 
 
 # ----------------------------------------------------------------------------
+# Baseline gate
+# ----------------------------------------------------------------------------
+
+
+def baseline_from(report: dict) -> dict:
+    """The part of a report that the gate compares: disagreement counts per feature."""
+    return {
+        "references": report["references"],
+        "files": report["files"],
+        "edge_checks": [e["check"] for e in report["edge_checks"]],
+        "features": {f: {"total": s["total"], "disagree": s["total"] - s["agree"]}
+                     for f, s in report["summary"].items()},
+    }
+
+
+def check_against(report: dict, baseline: dict) -> list[str]:
+    """Return the ways ``report`` is worse than ``baseline`` (empty if it holds)."""
+    problems = []
+    for e in report["edge_checks"]:
+        if not e["ok"]:
+            problems.append(f"edge check failed: {e['check']} (got {e['got']!r}, expected {e['expected']!r})")
+    ran = {e["check"] for e in report["edge_checks"]}
+    for name in baseline.get("edge_checks", []):
+        if name not in ran:
+            problems.append(f"edge check no longer runs: {name}")
+
+    have_obabel = report["references"]["openbabel"]
+    for feature, base in baseline["features"].items():
+        if "openbabel" in feature and not have_obabel:
+            print(f"note: skipping {feature} (obabel not installed)", file=sys.stderr)
+            continue
+        cur = report["summary"].get(feature)
+        if cur is None:
+            problems.append(f"{feature}: no longer compared")
+            continue
+        disagree = cur["total"] - cur["agree"]
+        if cur["total"] < base["total"]:
+            problems.append(f"{feature}: compared {cur['total']} values, baseline has {base['total']} (corpus shrank)")
+        if disagree > base["disagree"]:
+            examples = "; ".join(
+                f"{d['ctx']}: sdfrust={d['sdfrust']!r} reference={d['reference']!r}"
+                for d in report["diffs"].get(feature, [])[:3])
+            problems.append(f"{feature}: {disagree} disagreements, baseline allows {base['disagree']}"
+                            + (f" (e.g. {examples})" if examples else ""))
+        elif disagree < base["disagree"]:
+            print(f"note: {feature} improved ({base['disagree']} -> {disagree} disagreements); "
+                  "run with --update-baseline to lock it in", file=sys.stderr)
+    for feature in report["summary"]:
+        # A feature that never ran before only shows up here when it crashes or disagrees
+        if feature not in baseline["features"] and report["summary"][feature]["agree"] != report["summary"][feature]["total"]:
+            problems.append(f"{feature}: new disagreement not in the baseline "
+                            f"({report['summary'][feature]['total'] - report['summary'][feature]['agree']} values)")
+    return problems
+
+
+# ----------------------------------------------------------------------------
 # Main
 # ----------------------------------------------------------------------------
 
@@ -596,6 +658,10 @@ def main():
     ap.add_argument("--extra", action="append", default=[], help="extra SDF file (repeatable)")
     ap.add_argument("--rdkit-data", action="store_true",
                     help="add RDKit's bundled NCI first_5K.smi and EGFR/CDK2 ligand SDFs")
+    ap.add_argument("--check", metavar="BASELINE",
+                    help="exit non-zero if agreement is worse than this baseline JSON")
+    ap.add_argument("--update-baseline", metavar="BASELINE",
+                    help="write the baseline JSON for --check from this run")
     args = ap.parse_args()
 
     out = Path(args.out)
@@ -689,6 +755,23 @@ def main():
             lines.append("")
     (out / f"{args.label}.md").write_text("\n".join(lines))
     print("\n".join(lines[: 12 + len(edges) + len(features) + 6]))
+
+    if args.update_baseline:
+        Path(args.update_baseline).write_text(json.dumps(baseline_from(report), indent=1, sort_keys=True) + "\n")
+        print(f"\nbaseline written to {args.update_baseline}")
+    if args.check:
+        baseline = json.loads(Path(args.check).read_text())
+        if baseline["references"]["rdkit"] != report["references"]["rdkit"]:
+            print(f"note: baseline was recorded with RDKit {baseline['references']['rdkit']}, "
+                  f"this run uses {report['references']['rdkit']}", file=sys.stderr)
+        problems = check_against(report, baseline)
+        if problems:
+            print(f"\nPARITY CHECK FAILED ({len(problems)} problem{'s' if len(problems) != 1 else ''}):", file=sys.stderr)
+            for p in problems:
+                print(f"  - {p}", file=sys.stderr)
+            return 1
+        print(f"\nparity check passed against {args.check}")
+    return 0
 
 
 if __name__ == "__main__":

@@ -46,6 +46,51 @@ jobs:
           source .venv/bin/activate
           pytest tests/ -v
 
+  parity:
+    # Differential test: every feature with an equivalent in RDKit, OpenBabel
+    # or ogb is compared on ~4,500 molecules and must not agree less often
+    # than sdfrust-python/benchmarks/parity_baseline.json records.
+    name: Parity with RDKit, OpenBabel and ogb
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+      - name: Install OpenBabel
+        run: sudo apt-get update && sudo apt-get install -y openbabel
+      - name: Install pinned reference toolkits
+        working-directory: sdfrust-python
+        run: |
+          uv venv .venv --python 3.12
+          source .venv/bin/activate
+          # The baseline was recorded with these versions; bump both together
+          uv pip install maturin numpy rdkit==2025.9.5
+          uv pip install --no-deps ogb==1.3.6
+      - name: Build and install
+        working-directory: sdfrust-python
+        run: |
+          source .venv/bin/activate
+          maturin develop --release --features numpy,gzip,geometry
+      - name: Compare against the baseline
+        working-directory: sdfrust-python
+        run: |
+          source .venv/bin/activate
+          obabel -V
+          python benchmarks/compare_tools.py --rdkit-data --label ci \
+            --out parity-report --check benchmarks/parity_baseline.json
+      - name: Upload parity report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: parity-report
+          path: sdfrust-python/parity-report/ci.md
+
   build:
     name: Build wheels (${{ matrix.target }} - ${{ matrix.os }})
     needs: [test]
